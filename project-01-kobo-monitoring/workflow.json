@@ -1,0 +1,124 @@
+{
+  "name": "Project 01 - Enterprise Monitoring (Synthetic)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "91b5e000-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: {\n  \"currency\": \"PHP\",\n  \"targets\": [\n    {\n      \"enterprise_id\": \"DEMO-01\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 150000,\n      \"net_income_target_php\": 30000\n    },\n    {\n      \"enterprise_id\": \"DEMO-02\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 100000,\n      \"net_income_target_php\": 20000\n    },\n    {\n      \"enterprise_id\": \"DEMO-03\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 100000,\n      \"net_income_target_php\": 25000\n    },\n    {\n      \"enterprise_id\": \"DEMO-04\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 80000,\n      \"net_income_target_php\": 15000\n    },\n    {\n      \"enterprise_id\": \"DEMO-05\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 70000,\n      \"net_income_target_php\": 10000\n    },\n    {\n      \"enterprise_id\": \"DEMO-06\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 60000,\n      \"net_income_target_php\": 12000\n    },\n    {\n      \"enterprise_id\": \"DEMO-07\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 0,\n      \"net_income_target_php\": 0\n    },\n    {\n      \"enterprise_id\": \"DEMO-08\",\n      \"period\": \"2026-11\",\n      \"sales_target_php\": 100000,\n      \"net_income_target_php\": 30000\n    }\n  ],\n  \"submissions\": [\n    {\n      \"_id\": 101,\n      \"enterprise_id\": \"DEMO-01\",\n      \"period\": \"2026-11\",\n      \"sales_php\": \"160000\",\n      \"operating_cost_php\": \"120000\",\n      \"reported_net_income_php\": \"40000\"\n    },\n    {\n      \"_id\": 102,\n      \"enterprise_id\": \"DEMO-02\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 60000,\n      \"operating_cost_php\": 52000,\n      \"reported_net_income_php\": 8000\n    },\n    {\n      \"_id\": 103,\n      \"enterprise_id\": \"DEMO-03\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 105000,\n      \"operating_cost_php\": 110000,\n      \"reported_net_income_php\": -5000\n    },\n    {\n      \"_id\": 104,\n      \"enterprise_id\": \"DEMO-04\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 95000,\n      \"operating_cost_php\": 75000,\n      \"reported_net_income_php\": 12000\n    },\n    {\n      \"_id\": 105,\n      \"enterprise_id\": \"DEMO-06\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 60000,\n      \"operating_cost_php\": 48000,\n      \"reported_net_income_php\": 12000\n    },\n    {\n      \"_id\": 106,\n      \"enterprise_id\": \"DEMO-06\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 61000,\n      \"operating_cost_php\": 48000,\n      \"reported_net_income_php\": 13000\n    },\n    {\n      \"_id\": 107,\n      \"enterprise_id\": \"DEMO-07\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 1000,\n      \"operating_cost_php\": 1000,\n      \"reported_net_income_php\": 0\n    },\n    {\n      \"_id\": 108,\n      \"enterprise_id\": \"DEMO-08\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 200000,\n      \"operating_cost_php\": 165000,\n      \"reported_net_income_php\": 35000\n    },\n    {\n      \"_id\": 109,\n      \"enterprise_id\": \"DEMO-99\",\n      \"period\": \"2026-11\",\n      \"sales_php\": 10000,\n      \"operating_cost_php\": 6000,\n      \"reported_net_income_php\": 4000\n    }\n  ]\n} }];"
+      },
+      "id": "91b5e000-0000-4000-8000-000000000002",
+      "name": "Synthetic Kobo Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function validateBatch(batch) {\n  const isId = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(v);\n  const isPeriod = v => typeof v === 'string' && /^\\d{4}-(0[1-9]|1[0-2])$/.test(v);\n  const key = (id, period) => id + '|' + period;\n  const amount = (v, signed = false) => {\n    if (!(typeof v === 'string' || typeof v === 'number')) return null;\n    const s = String(v).trim();\n    if (!/^-?\\d+(\\.\\d{1,2})?$/.test(s)) return null;\n    const n = Number(s);\n    const cents = Math.round(n * 100);\n    // This bound avoids unsafe integer totals for normal monitoring batches.\n    return Number.isSafeInteger(cents) && Math.abs(cents) <= 1e12 && (signed || cents >= 0) ? cents : null;\n  };\n  const submissionId = v => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) ? String(v) : isId(v) ? v : null;\n  if (batch?.currency !== 'PHP' || !Array.isArray(batch.targets) || !Array.isArray(batch.submissions)) {\n    throw new Error('Expected a PHP batch with targets and submissions arrays');\n  }\n  const targets = new Map();\n  for (const t of batch.targets) {\n    if (!isId(t?.enterprise_id) || !isPeriod(t?.period)) throw new Error('Invalid enterprise/period in target configuration');\n    const k = key(t.enterprise_id, t.period);\n    const sales = amount(t.sales_target_php);\n    const net = amount(t.net_income_target_php);\n    if (targets.has(k) || sales === null || net === null) throw new Error('Duplicate or invalid target configuration: ' + k);\n    targets.set(k, {enterprise_id:t.enterprise_id, period:t.period, sales_target_cents:sales, net_target_cents:net});\n  }\n  const ids = new Map();\n  const keys = new Map();\n  const increment = (map, k) => map.set(k, (map.get(k) ?? 0) + 1);\n  for (const s of batch.submissions) {\n    const id = submissionId(s?._id);\n    if (id !== null) increment(ids, id);\n    if (isId(s?.enterprise_id) && isPeriod(s?.period)) increment(keys, key(s.enterprise_id, s.period));\n  }\n  const accepted = [];\n  const rejected = [];\n  for (let i = 0; i < batch.submissions.length; i++) {\n    const s = batch.submissions[i];\n    const flags = [];\n    const id = submissionId(s?._id);\n    const enterprise = isId(s?.enterprise_id) ? s.enterprise_id : null;\n    const period = isPeriod(s?.period) ? s.period : null;\n    const k = enterprise && period ? key(enterprise, period) : null;\n    const sales = amount(s?.sales_php);\n    const costs = amount(s?.operating_cost_php);\n    const reported = amount(s?.reported_net_income_php, true);\n    if (id === null) flags.push('INVALID_SUBMISSION_ID');\n    else if (ids.get(id) > 1) flags.push('DUPLICATE_SUBMISSION_ID');\n    if (!enterprise || !period) flags.push('INVALID_ENTERPRISE_OR_PERIOD');\n    else if (!targets.has(k)) flags.push('NO_MATCHING_TARGET');\n    if (k && keys.get(k) > 1) flags.push('DUPLICATE_ENTERPRISE_PERIOD');\n    if (sales === null) flags.push('INVALID_SALES');\n    if (costs === null) flags.push('INVALID_OPERATING_COST');\n    if (reported === null) flags.push('INVALID_REPORTED_NET');\n    if (sales !== null && costs !== null && reported !== null && sales - costs !== reported) flags.push('NET_INCOME_MISMATCH');\n    const identity = {source_row:i + 1, submission_id:id, enterprise_id:enterprise, period};\n    if (flags.length) rejected.push({...identity, flags});\n    else accepted.push({...identity, sales_cents:sales, costs_cents:costs, net_cents:sales - costs});\n  }\n  return {currency:'PHP', input_count:batch.submissions.length, targets:[...targets.values()], accepted, rejected};\n}\nreturn [{ json: validateBatch($input.first().json) }];"
+      },
+      "id": "91b5e000-0000-4000-8000-000000000003",
+      "name": "Validate and Match Targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function analyzeBatch(batch) {\n  const key = (id, period) => id + '|' + period;\n  const php = n => n / 100;\n  const pct = (actual, target) => target === 0 ? null : Math.round(actual / target * 10000) / 100;\n  const accepted = new Map(batch.accepted.map(s => [key(s.enterprise_id, s.period), s]));\n  const rejected = new Map();\n  for (const s of batch.rejected) {\n    const k = key(s.enterprise_id, s.period);\n    if (!rejected.has(k)) rejected.set(k, []);\n    rejected.get(k).push(...s.flags);\n  }\n  const rows = [];\n  let actualSales = 0, actualNet = 0, matchedSales = 0, matchedNet = 0, allSales = 0, allNet = 0;\n  for (const t of batch.targets) {\n    const k = key(t.enterprise_id, t.period);\n    const s = accepted.get(k);\n    allSales += t.sales_target_cents;\n    allNet += t.net_target_cents;\n    const row = {\n      enterprise_id:t.enterprise_id, period:t.period,\n      data_status:s ? 'ACCEPTED' : rejected.has(k) ? 'REJECTED' : 'MISSING',\n      submission_id:s?.submission_id ?? null,\n      sales_target_php:php(t.sales_target_cents), net_income_target_php:php(t.net_target_cents),\n      sales_actual_php:null, operating_cost_php:null, net_income_actual_php:null,\n      sales_variance_php:null, net_income_variance_php:null,\n      sales_attainment_pct:null, net_income_attainment_pct:null,\n      review_flags: []\n    };\n    if (!s) row.review_flags = rejected.has(k) ? [...new Set(rejected.get(k))] : ['MISSING_SUBMISSION'];\n    else {\n      actualSales += s.sales_cents;\n      actualNet += s.net_cents;\n      matchedSales += t.sales_target_cents;\n      matchedNet += t.net_target_cents;\n      Object.assign(row, {\n        sales_actual_php:php(s.sales_cents), operating_cost_php:php(s.costs_cents),\n        net_income_actual_php:php(s.net_cents),\n        sales_variance_php:php(s.sales_cents - t.sales_target_cents),\n        net_income_variance_php:php(s.net_cents - t.net_target_cents),\n        sales_attainment_pct:pct(s.sales_cents, t.sales_target_cents),\n        net_income_attainment_pct:pct(s.net_cents, t.net_target_cents)\n      });\n      if (t.sales_target_cents === 0) row.review_flags.push('ZERO_SALES_TARGET');\n      else {\n        if (s.sales_cents * 100 < t.sales_target_cents * 80) row.review_flags.push('LOW_SALES_ATTAINMENT');\n        if (s.sales_cents * 100 > t.sales_target_cents * 150) row.review_flags.push('HIGH_SALES_OUTLIER');\n      }\n      if (t.net_target_cents === 0) row.review_flags.push('ZERO_NET_TARGET');\n      else if (s.net_cents * 100 < t.net_target_cents * 80) row.review_flags.push('LOW_NET_ATTAINMENT');\n      if (s.net_cents < 0) row.review_flags.push('NET_LOSS');\n    }\n    rows.push(row);\n  }\n  if (![actualSales,actualNet,matchedSales,matchedNet,allSales,allNet].every(Number.isSafeInteger)) throw new Error('Batch totals exceed safe integer range');\n  const summary = {\n    currency:batch.currency, input_submissions:batch.input_count,\n    expected_enterprise_periods:rows.length, accepted_submissions:batch.accepted.length,\n    rejected_submissions:batch.rejected.length,\n    missing_enterprise_periods:rows.filter(r => r.data_status === 'MISSING').length,\n    rejected_enterprise_periods:rows.filter(r => r.data_status === 'REJECTED').length,\n    coverage_pct:pct(batch.accepted.length, rows.length),\n    accepted_rows_with_review_flags:rows.filter(r => r.data_status === 'ACCEPTED' && r.review_flags.length).length,\n    actual_sales_php:php(actualSales), actual_net_income_php:php(actualNet),\n    matched_sales_target_php:php(matchedSales), matched_net_income_target_php:php(matchedNet),\n    all_planned_sales_php:php(allSales), all_planned_net_income_php:php(allNet),\n    matched_sales_attainment_pct:pct(actualSales,matchedSales), matched_net_attainment_pct:pct(actualNet,matchedNet)\n  };\n  return {summary, dashboard_rows:rows, rejected_submissions:batch.rejected};\n}\nreturn [{ json: analyzeBatch($input.first().json) }];"
+      },
+      "id": "91b5e000-0000-4000-8000-000000000004",
+      "name": "Analyze Performance",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function renderOutput(result) {\n  const s = result.summary;\n  const columns = ['enterprise_id','period','data_status','submission_id','sales_target_php','net_income_target_php','sales_actual_php','operating_cost_php','net_income_actual_php','sales_variance_php','net_income_variance_php','sales_attainment_pct','net_income_attainment_pct','review_flags'];\n  const cell = v => '\"' + (Array.isArray(v) ? v.join('; ') : String(v ?? '')).replace(/\"/g, '\"\"') + '\"';\n  const csv = [columns.join(','), ...result.dashboard_rows.map(r => columns.map(c => cell(r[c])).join(','))].join('\\n') + '\\n';\n  const money = v => v === null ? 'N/A' : 'PHP ' + v.toFixed(2);\n  const percent = v => v === null ? 'N/A' : v.toFixed(2) + '%';\n  const report = [\n    '# Draft enterprise monitoring report (synthetic demonstration)',\n    '', 'Human review required. No official financial or employer data is used.',\n    '', '## Reporting coverage',\n    '- Expected enterprise-periods: ' + s.expected_enterprise_periods,\n    '- Accepted: ' + s.accepted_submissions + '; rejected submissions: ' + s.rejected_submissions + '; missing enterprise-periods: ' + s.missing_enterprise_periods,\n    '- Coverage: ' + percent(s.coverage_pct),\n    '', '## Performance (accepted records only)',\n    '- Sales: ' + money(s.actual_sales_php) + ' / matched target ' + money(s.matched_sales_target_php) + ' (' + percent(s.matched_sales_attainment_pct) + ')',\n    '- Net income: ' + money(s.actual_net_income_php) + ' / matched target ' + money(s.matched_net_income_target_php) + ' (' + percent(s.matched_net_attainment_pct) + ')',\n    '- Full planned targets: ' + money(s.all_planned_sales_php) + ' sales; ' + money(s.all_planned_net_income_php) + ' net income.',\n    '', 'Missing and rejected submissions are excluded from matched attainment, not assumed to have zero sales.',\n    '', '## Exceptions requiring review',\n    ...result.dashboard_rows.filter(r => r.review_flags.length).map(r => '- ' + r.enterprise_id + ' (' + r.period + ', ' + r.data_status + '): ' + r.review_flags.join(', ')),\n    ...result.rejected_submissions.map(r => '- Source row ' + r.source_row + ' [' + (r.submission_id ?? 'unknown ID') + ']: ' + r.flags.join(', ')),\n    '', 'Review all exceptions before releasing a report. Flags are demo thresholds, not evidence of wrongdoing.', ''\n  ].join('\\n');\n  return {...result, dashboard_csv:csv, draft_report_markdown:report};\n}\nreturn [{ json: renderOutput($input.first().json) }];"
+      },
+      "id": "91b5e000-0000-4000-8000-000000000005",
+      "name": "Build Dashboard and Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Synthetic Kobo Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic Kobo Batch": {
+      "main": [
+        [
+          {
+            "node": "Validate and Match Targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Match Targets": {
+      "main": [
+        [
+          {
+            "node": "Analyze Performance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Performance": {
+      "main": [
+        [
+          {
+            "node": "Build Dashboard and Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Manila"
+  },
+  "pinData": {}
+}

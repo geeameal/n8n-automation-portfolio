@@ -1,0 +1,9 @@
+enterprise_id,period,data_status,submission_id,sales_target_php,net_income_target_php,sales_actual_php,operating_cost_php,net_income_actual_php,sales_variance_php,net_income_variance_php,sales_attainment_pct,net_income_attainment_pct,review_flags
+"DEMO-01","2026-11","ACCEPTED","101","150000","30000","160000","120000","40000","10000","10000","106.67","133.33",""
+"DEMO-02","2026-11","ACCEPTED","102","100000","20000","60000","52000","8000","-40000","-12000","60","40","LOW_SALES_ATTAINMENT; LOW_NET_ATTAINMENT"
+"DEMO-03","2026-11","ACCEPTED","103","100000","25000","105000","110000","-5000","5000","-30000","105","-20","LOW_NET_ATTAINMENT; NET_LOSS"
+"DEMO-04","2026-11","REJECTED","","80000","15000","","","","","","","","NET_INCOME_MISMATCH"
+"DEMO-05","2026-11","MISSING","","70000","10000","","","","","","","","MISSING_SUBMISSION"
+"DEMO-06","2026-11","REJECTED","","60000","12000","","","","","","","","DUPLICATE_ENTERPRISE_PERIOD"
+"DEMO-07","2026-11","ACCEPTED","107","0","0","1000","1000","0","1000","0","","","ZERO_SALES_TARGET; ZERO_NET_TARGET"
+"DEMO-08","2026-11","ACCEPTED","108","100000","30000","200000","165000","35000","100000","5000","200","116.67","HIGH_SALES_OUTLIER"

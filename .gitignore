@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.n8n/
+node_modules/
+**/output/
+**/credentials/
+**/private-data/
+*.sqlite
+*.sqlite3
+*.db
+*.log

@@ -1,0 +1,24 @@
+{
+  "currency": "PHP",
+  "targets": [
+    {"enterprise_id":"DEMO-01","period":"2026-11","sales_target_php":150000,"net_income_target_php":30000},
+    {"enterprise_id":"DEMO-02","period":"2026-11","sales_target_php":100000,"net_income_target_php":20000},
+    {"enterprise_id":"DEMO-03","period":"2026-11","sales_target_php":100000,"net_income_target_php":25000},
+    {"enterprise_id":"DEMO-04","period":"2026-11","sales_target_php":80000,"net_income_target_php":15000},
+    {"enterprise_id":"DEMO-05","period":"2026-11","sales_target_php":70000,"net_income_target_php":10000},
+    {"enterprise_id":"DEMO-06","period":"2026-11","sales_target_php":60000,"net_income_target_php":12000},
+    {"enterprise_id":"DEMO-07","period":"2026-11","sales_target_php":0,"net_income_target_php":0},
+    {"enterprise_id":"DEMO-08","period":"2026-11","sales_target_php":100000,"net_income_target_php":30000}
+  ],
+  "submissions": [
+    {"_id":101,"enterprise_id":"DEMO-01","period":"2026-11","sales_php":"160000","operating_cost_php":"120000","reported_net_income_php":"40000"},
+    {"_id":102,"enterprise_id":"DEMO-02","period":"2026-11","sales_php":60000,"operating_cost_php":52000,"reported_net_income_php":8000},
+    {"_id":103,"enterprise_id":"DEMO-03","period":"2026-11","sales_php":105000,"operating_cost_php":110000,"reported_net_income_php":-5000},
+    {"_id":104,"enterprise_id":"DEMO-04","period":"2026-11","sales_php":95000,"operating_cost_php":75000,"reported_net_income_php":12000},
+    {"_id":105,"enterprise_id":"DEMO-06","period":"2026-11","sales_php":60000,"operating_cost_php":48000,"reported_net_income_php":12000},
+    {"_id":106,"enterprise_id":"DEMO-06","period":"2026-11","sales_php":61000,"operating_cost_php":48000,"reported_net_income_php":13000},
+    {"_id":107,"enterprise_id":"DEMO-07","period":"2026-11","sales_php":1000,"operating_cost_php":1000,"reported_net_income_php":0},
+    {"_id":108,"enterprise_id":"DEMO-08","period":"2026-11","sales_php":200000,"operating_cost_php":165000,"reported_net_income_php":35000},
+    {"_id":109,"enterprise_id":"DEMO-99","period":"2026-11","sales_php":10000,"operating_cost_php":6000,"reported_net_income_php":4000}
+  ]
+}

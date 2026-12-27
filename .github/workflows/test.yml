@@ -1,0 +1,25 @@
+name: Synthetic enterprise monitoring tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify generated workflow
+        run: node project-01-kobo-monitoring/src/build-workflow.mjs --check
+      - name: Run embedded workflow logic tests
+        run: node --test project-01-kobo-monitoring/tests/workflow.test.mjs
+      - name: Generate demonstration outputs
+        run: node project-01-kobo-monitoring/src/run-demo.mjs
