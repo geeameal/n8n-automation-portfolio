@@ -10,3 +10,6 @@ node_modules/
 *.sqlite3
 *.db
 *.log
+# Local native runtime/backup artifacts (normally outside repo)
+n8nPortfolio/
+*.request

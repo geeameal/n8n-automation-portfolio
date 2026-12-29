@@ -23,3 +23,18 @@ jobs:
         run: node --test project-01-kobo-monitoring/tests/workflow.test.mjs
       - name: Generate demonstration outputs
         run: node project-01-kobo-monitoring/src/run-demo.mjs
+  windows-installer-checks:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Parse Windows PowerShell and check installer contract (no deployment)
+        shell: powershell
+        run: .\scripts\windows\Test-Installer.ps1
+      - name: Simulate Windows launcher shutdown
+        run: node --test scripts/windows/installer.test.cjs
+      - name: Test embedded enterprise workflow logic on Windows
+        run: node --test project-01-kobo-monitoring/tests/workflow.test.mjs
