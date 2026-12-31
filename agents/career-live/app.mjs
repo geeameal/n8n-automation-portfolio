@@ -1,5 +1,5 @@
 import {prepare as prepareApplication,packageFiles,fields as preparedFields} from "/application.mjs";
-import {SOURCES,LEADS,FIXTURE} from "/data.mjs";
+import {DOCX_TEMPLATE,SOURCES,LEADS,FIXTURE} from "/data.mjs";
 import {safeLink,canonical,makeJob,screen,draft,detectSkills,stages,day} from "/core.mjs";
 const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n};
@@ -69,7 +69,7 @@ function render(){
 }
 function persistTracker(){if(!write(KEY+"tracker",tracker))toast("Browser storage unavailable; tracker is session-only.");$("trackBadge").textContent=Object.keys(tracker).length}
 function saveTrack(j){if(!tracker[j.id]){tracker[j.id]={job:j,stage:"shortlisted",notes:"",followup:"",history:[{stage:"shortlisted",date:new Date().toISOString()}]};persistTracker();toast("Shortlisted locally. No application sent.")}}
-function download(filename,content,type="text/plain;charset=utf-8"){const u=URL.createObjectURL(new Blob([content],{type})),a=el("a");a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function download(filename,content,type="text/plain;charset=utf-8"){const u=URL.createObjectURL(new Blob([content],{type})),a=el("a");a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 function csv(rows){const q=v=>{let s=String(v??"");if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};return rows.map(r=>r.map(q).join(",")).join("\r\n")}
 $("exportResults").onclick=()=>download("career-shortlist.csv",csv([["Title","Employer","Location","Match","Sponsorship","Closing","Source","Link"],...filtered(allRanked()).map(j=>[j.title,j.company,j.location,j.score,j.sponsor.status,j.deadline,j.source,j.url])]),"text/csv;charset=utf-8");
 $("extract").onclick=()=>{const words=detectSkills($("jobTitle").value+" "+$("jobText").value);$("jobSkills").value=words.join(", ");toast(words.length+" skill keywords suggested. Confirm requirements manually.")};
@@ -116,11 +116,11 @@ function openPreparation(j){prepJob=j;clearReview();fillPrepNotice(j);if(!readPr
 // Synthetic example does not overwrite an existing saved candidate record.
 $("prepDemo").onclick=()=>{try{prepJob=null;const candidate={name:"Demo Candidate",contact:"demo@example.invalid",skills:["GIS","QGIS","Python","SQL"],experience:["GIS Assistant — Synthetic Mapping Studio (2023–2025); produced test maps."],education:["Example degree — Fictional Institute"],credentials:["Synthetic training course — demo only"],projects:["Developed Python and QGIS scripts for synthetic road geometry."],facts:["Created mock monitoring reports with Python."]},job={title:"GIS Analyst",company:"Synthetic Infrastructure Lab",requirements:["QGIS","Python","ArcGIS"],attachments:["CV","Cover letter","Proof of qualification"]};showPackage(prepareApplication(candidate,job,{synthetic:true,confirmed:true}));toast("Synthetic package generated. No real data used.")}catch(e){toast(e.message)}};
 $("prepForm").onsubmit=e=>{e.preventDefault();try{if(prepJob?.source==="synthetic")throw Error("Use the synthetic example button for fictional listings.");const j={title:$("prepTitle").value,company:$("prepCompany").value,url:$("prepUrl").value,deadline:$("prepDeadline").value,recipient:$("prepRecipient").value,requirements:list($("prepRequirements").value,"\n"),attachments:list($("prepAttachments").value,"\n")};if(prepJob&&canonical(j.url)!==prepJob.id)prepJob=null;showPackage(prepareApplication(readPrep(),j,{confirmed:$("prepConfirm").checked}));toast("Draft package ready for review.")}catch(e){toast(e.message)}};
-function showPackage(result){clearReview();const pack=packageFiles(result);pendingPackage={result,pack,job:prepJob};$("prepSummary").textContent=(result.synthetic?"SYNTHETIC EXAMPLE · ":"")+result.notice.title+" — "+result.notice.company+" · "+result.matched.length+" matched keywords";
- for(const [k,id] of [["cv","prepCv"],["letter","prepLetter"]])$(id).textContent=result[k].map(([t])=>t).join("\n\n");
+function showPackage(result){clearReview();const pack=packageFiles(result,DOCX_TEMPLATE);pendingPackage={result,pack,job:prepJob};$("prepSummary").textContent=(result.synthetic?"SYNTHETIC EXAMPLE · ":"")+result.notice.title+" — "+result.notice.company+" · "+result.matched.length+" matched keywords";
+ for(const [k,id] of [["cv","prepCv"],["letter","prepLetter"]]){const node=$(id);node.replaceChildren(...result[k].map(([t,kind])=>{const part=el(kind==="title"?"h3":kind==="heading"||kind==="subject"?"h4":"p",t,"doc-"+kind);return part}))}
  $("prepEmail").textContent=result.email;$("prepChecklist").textContent=result.checklist.join("\n");$("prepWarnings").textContent=pack.warnings.join(" ");$("prepWarnings").classList.toggle("hidden",!pack.warnings.length);
  const downloads=$("prepDownloads");downloads.replaceChildren(button("Download draft ZIP",()=>download(result.synthetic?"synthetic-application.zip":"draft-application.zip",pack.archive,"application/zip"),"primary"));
- for(const [name,data] of Object.entries(pack.files)){const type=name.endsWith(".pdf")?"application/pdf":name.endsWith(".docx")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":name.endsWith(".html")?"text/html;charset=utf-8":"text/plain;charset=utf-8";downloads.append(button(name,()=>download(name,data,type)))}
+ for(const [name,data] of Object.entries(pack.files)){const type=name.endsWith(".pdf")?"application/pdf":name.endsWith(".docx")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":name.endsWith(".html")?"text/html;charset=utf-8":"text/plain;charset=utf-8";downloads.append(button(name,()=>download(name.endsWith(".docx")?name.replace(".docx","-v2.docx"):name,data,type)))}
  $("prepResult").classList.remove("hidden");$("prepResult").scrollIntoView({behavior:"smooth"});
 }
 $("prepForm").addEventListener("input",()=>{if(pendingPackage)clearReview()});

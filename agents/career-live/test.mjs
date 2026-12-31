@@ -59,12 +59,28 @@ test('application package: only verified skills, document container and Unicode 
  const c={name:'Demo Example',contact:'demo@example.invalid',skills:['GIS','Python'],experience:['Produced GIS maps'],education:['Example university'],projects:['Python synthetic script']};
  const j={title:'GIS Analyst',company:'Synthetic',requirements:['GIS','Python','ArcGIS'],attachments:['Proof of qualification'],url:'https://example.invalid/job'};
  assert.throws(()=>prepare(c,j),/Confirm/);
- const r=prepare(c,j,{confirmed:true,synthetic:true}),pkg=packageFiles(r);
+ const template=JSON.parse(readFileSync(new URL("../personal_agents/docx-template.json",import.meta.url),"utf8"));
+ const r=prepare(c,j,{confirmed:true,synthetic:true}),pkg=packageFiles(r,template);
  assert.deepEqual(r.matched,['GIS','Python']);assert.deepEqual(r.gaps,['ArcGIS']);
  assert.doesNotMatch(r.cv.map(x=>x[0]).join(' '),/ArcGIS/);
+ const letter=r.letter.map(x=>x[0]).join(' ');
+ assert.match(letter,/Dear Hiring Manager,/);assert.match(letter,/I (?:also )?produced GIS maps/);
+ assert.doesNotMatch(letter,/Relevant evidence|stated keywords|ArcGIS/);
+ for (const [name,expected] of [['tailored-cv.docx','Professional experience'],['cover-letter.docx','Dear Hiring Manager,']]) {
+  execFileSync('python',['-c',`import io,sys,zipfile,xml.etree.ElementTree as ET
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+ assert z.testzip() is None
+ assert {'[Content_Types].xml','_rels/.rels','word/document.xml','word/styles.xml','word/settings.xml','word/_rels/document.xml.rels','word/theme/theme1.xml'} <= set(z.namelist())
+ doc=ET.fromstring(z.read('word/document.xml'))
+ ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+ words=' '.join(x.text or '' for x in doc.findall('.//w:t',ns))
+ assert 'Demo Example' in words and sys.argv[1] in words and '__APPLICATION_BODY__' not in words
+ assert len(words)>150 and len(doc.findall('.//w:pStyle',ns))>1
+`,expected],{input:Buffer.from(pkg.files[name])});
+ }
  assert.ok(r.email.startsWith('SYNTHETIC'));assert.ok(pkg.files['tailored-cv.pdf'] instanceof Uint8Array);
  assert.equal(new DataView(pkg.archive.buffer).getUint32(0,true),0x04034b50);
- const u=packageFiles(prepare({...c,name:'Demo 中文 & <Test>'},j,{confirmed:true}));
+ const u=packageFiles(prepare({...c,name:'Demo 中文 & <Test>'},j,{confirmed:true}),template);
  assert.equal(u.warnings.length,2);assert.match(u.files['cv-print.html'],/中文 &amp; &lt;Test&gt;/);
  assert.ok(u.files['tailored-cv.docx']);assert.equal(u.files['tailored-cv.pdf'],undefined);
  assert.throws(()=>prepare(c,{...j,recipient:'abc@example.invalid\ncc:bad'},{confirmed:true}));

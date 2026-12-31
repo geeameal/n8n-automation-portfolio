@@ -25,12 +25,24 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(r["matched"],["QGIS","Python"]);self.assertEqual(r["gaps"],["ArcGIS"])
             self.assertTrue(r["synthetic"])
             self.assertNotIn("ArcGIS", " ".join(x[0] for x in r["cv"]))
+            letter=" ".join(x[0] for x in r["letter"])
+            self.assertIn("I developed Python and QGIS scripts",letter)
+            self.assertNotIn("Relevant evidence",letter)
+            self.assertNotIn("ArcGIS",letter)
             self.assertIn("SYNTHETIC",r["email"]);self.assertIn("not attached", " ".join(r["checklist"]))
             with zipfile.ZipFile(out/"application-package.zip") as z:
                 self.assertIsNone(z.testzip());self.assertIn("tailored-cv.pdf",z.namelist())
             for stem in ["tailored-cv","cover-letter"]:
                 with zipfile.ZipFile(out/(stem+".docx")) as z:
-                    self.assertIsNone(z.testzip());ET.fromstring(z.read("word/document.xml"))
+                    self.assertIsNone(z.testzip())
+                    self.assertTrue({"[Content_Types].xml","_rels/.rels","word/document.xml","word/styles.xml","word/settings.xml","word/_rels/document.xml.rels","word/theme/theme1.xml"} <= set(z.namelist()))
+                    doc=ET.fromstring(z.read("word/document.xml"))
+                    ns={"w":"http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                    words=" ".join(x.text or "" for x in doc.findall(".//w:t",ns))
+                    self.assertIn("Demo Candidate",words)
+                    self.assertIn("Professional experience" if stem=="tailored-cv" else "Dear Hiring Manager,",words)
+                    self.assertGreater(len(words),150)
+                    self.assertGreater(len(doc.findall(".//w:pStyle",ns)),1)
                 self.assertTrue((out/(stem+".pdf")).read_bytes().startswith(b"%PDF-1.4"))
             self.assertEqual(len(digest(out/"application-package.zip")),64)
 

@@ -16,7 +16,7 @@ A completed task provides a private ZIP, individual documents, preview and check
 
 ## Package contents
 
-- Tailored CV and cover letter in editable DOCX (simple ATS-friendly text layout).
+- Tailored CV and natural, evidence-led cover letter in editable DOCX using a complete Word template with named paragraph styles. Direct phone downloads use a v2 filename; ZIP entries keep their original names. The PDF is convenient for phone preview.
 - PDF versions using standard WinAnsi fonts where all text is encodable. Unsupported scripts produce an explicit warning and preserve all original text in editable DOCX and printable HTML; print/export those to PDF instead.
 - UTF-8 printable HTML versions, useful for printing or custom formatting.
 - Draft application email (recipient only if manually verified; otherwise a review placeholder).
@@ -34,4 +34,4 @@ cd ..
 node --test agents/career-live/test.mjs
 ```
 
-Synthetic tests verify validation, no inferred skills, editable OOXML package integrity, PDF generation, Unicode fallback, file allowlist, task routing and version approval/manual recording. Full Windows and real recruitment portal integration require later acceptance. The cloud daily job notification uses the separate scheduled Career Match task, not an unattended process in the hosted browser desk.
+Synthetic tests verify validation, no inferred skills, nonempty document text and complete editable OOXML package integrity, natural cover-letter phrasing, PDF generation, Unicode fallback, file allowlist, task routing and version approval/manual recording. During development, both browser and installed Python DOCX generators were opened with python-docx and independently rendered in LibreOffice; CV and letter each produced one visible page with the synthetic fixture. Android viewer acceptance is still pending. Full Windows and real recruitment portal integration require later acceptance. The cloud daily job notification uses the separate scheduled Career Match task, not an unattended process in the hosted browser desk.

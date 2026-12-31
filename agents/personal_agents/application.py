@@ -1,5 +1,5 @@
 """Separate deterministic application preparation tool. No network, credential access or sending."""
-import hashlib,json,re,textwrap,zipfile
+import base64,hashlib,io,json,re,textwrap,zipfile
 from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -44,25 +44,34 @@ def prepare(params):
     c,j=data["candidate"],data["notice"]
     matched=[s for s in c["skills"] if any(norm(s)==norm(r) for r in j["requirements"])]
     gaps=[r for r in j["requirements"] if not any(norm(s)==norm(r) for s in c["skills"])]
-    # Reorder substantiated facts by literal skill overlap; never remove career history or invent claims.
+    # Preserve supplied experience/education chronology; reorder projects and other facts by overlap.
     order=lambda entries:sorted(entries,key=lambda f:-sum(contains(f,s) for s in matched))
     skills=matched+[s for s in c["skills"] if s not in matched]
-    def paragraphs(title,body):return [(title,"heading")]+[(x,"body") for x in body] if body else []
+    def paragraphs(title,body):return [(title,"heading")]+[(x,"item") for x in body] if body else []
     cv=[(c["name"],"title")]
-    if c["contact"]:cv.append((c["contact"],"body"))
-    cv+=paragraphs("Skills",[", ".join(skills)])
-    for k,label in [("experience","Experience"),("education","Education"),("credentials","Professional credentials"),("projects","Selected projects"),("facts","Additional evidence")]:
-        cv+=paragraphs(label,order(c[k]))
-    evidence=order(c["experience"]+c["projects"]+c["facts"])
-    relevant=[f for f in evidence if any(contains(f,s) for s in matched)][:3]
-    letter=[(c["name"],"title"),("Application for "+j["title"],"heading"),("Dear Hiring Team at "+j["company"]+",","body"),
-            ("I am writing to express my interest in the "+j["title"]+" position.","body")]
-    if matched:letter.append(("My verified skills relevant to the stated keywords include "+", ".join(matched)+".","body"))
-    else:letter.append(("I would welcome the opportunity to discuss my professional experience in relation to your requirements.","body"))
-    if relevant:letter+=paragraphs("Relevant evidence",relevant)
-    letter+=[("Thank you for considering my application. I would welcome the opportunity to discuss my experience and the role's requirements.","body"),("Regards, "+c["name"],"body")]
+    if c["contact"]:cv.append((c["contact"],"contact"))
+    cv+=paragraphs("Technical skills",[", ".join(skills)])
+    for k,label in [("experience","Professional experience"),("education","Education"),("credentials","Professional credentials"),("projects","Selected projects"),("facts","Additional experience")]:
+        cv+=paragraphs(label,order(c[k]) if k in ("projects","facts") else c[k])
+    verb=re.compile(r"^(?:Developed|Created|Built|Designed|Prepared|Produced|Managed|Led|Coordinated|Conducted|Implemented|Automated|Analyzed|Analysed|Mapped|Maintained|Supported|Delivered|Reviewed|Processed|Collected|Evaluated|Configured|Integrated|Monitored|Tested|Documented|Generated|Performed|Organized|Organised|Trained|Assisted)\b",re.I)
+    def sentence(f,also=False):
+        t=f.strip().rstrip(".!?")
+        if re.match(r"^I\s+",t,re.I):return ("I also "+t[2:] if also else t)+"."
+        if verb.match(t):return ("I also " if also else "I ")+t[0].lower()+t[1:]+"."
+        return None
+    evidence=[f for f in order(c["projects"]+c["facts"]+c["experience"]) if any(contains(f,s) for s in matched)]
+    first=next((f for f in evidence if sentence(f)),None)
+    second=next((f for f in evidence if f!=first and sentence(f,True)),None)
+    skill_list=", ".join(matched[:-1])+", and "+matched[-1] if len(matched)>2 else " and ".join(matched)
+    opening="I am applying for the "+j["title"]+" position at "+j["company"]+"."+(" My skills in "+skill_list+" align with the requirements of the role." if skill_list else "")
+    letter=[(c["name"],"title")]
+    if c["contact"]:letter.append((c["contact"],"contact"))
+    letter += [("Application for "+j["title"],"subject"),("Dear Hiring Manager,","salutation"),(opening,"body")]
+    if first:letter.append(("For example, "+sentence(first)+(" "+sentence(second,True) if second else ""),"body"))
+    elif skill_list:letter.append(("I would welcome the opportunity to put these skills to work and learn more about the needs of your team.","body"))
+    letter += [("Thank you for considering my application. I would be glad to discuss how my background could support your team.","body"),("Sincerely,\n"+c["name"],"signature")]
     if synthetic:
-        cv.insert(0,("SYNTHETIC EXAMPLE — NOT FOR SUBMISSION","heading"));letter.insert(0,("SYNTHETIC EXAMPLE — NOT FOR SUBMISSION","heading"))
+        cv.insert(0,("SYNTHETIC EXAMPLE — NOT FOR SUBMISSION","notice"));letter.insert(0,("SYNTHETIC EXAMPLE — NOT FOR SUBMISSION","notice"))
     check=["DRAFT PACKAGE — REVIEW BEFORE SUBMISSION","Position: "+j["title"]+" — "+j["company"],"Original listing: "+(j["url"] or "Synthetic fixture"),"Deadline: "+(j["deadline"] or "Not stated; verify"),
         "Matched keywords: "+(", ".join(matched) or "None; review"),"Unverified requirements: "+(", ".join(gaps) or "None detected; verify actual requirements"),
         "Confirm location, work hours/time zone, compensation, actual work rights and availability. Remote does not imply flexible hours.",
@@ -74,33 +83,37 @@ def prepare(params):
     return {"synthetic":synthetic,"notice":j,"matched":matched,"gaps":gaps,"cv":cv,"letter":letter,"email":email,"checklist":check}
 
 def docx(paras,path):
-    # Minimal OOXML package using no paid API or dependency. Plain paragraphs are editable.
-    def p(t,k):
-        size=34 if k=="title" else 24 if k=="heading" else 22
-        bold="<w:b/>" if k!="body" else ""
-        return f'<w:p><w:pPr><w:spacing w:after="100"/></w:pPr><w:r><w:rPr>{bold}<w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p>'
-    doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+''.join(p(*x) for x in paras)+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:right="1000" w:bottom="900" w:left="1000"/></w:sectPr></w:body></w:document>'
-    content='''<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'''
-    rel='''<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'''
-    with zipfile.ZipFile(path,"w",zipfile.ZIP_DEFLATED) as z:
-        for n,v in [("[Content_Types].xml",content),("_rels/.rels",rel),("word/document.xml",doc)]:z.writestr(n,v)
+    # Complete generic Word template generated by python-docx; retain all styles,
+    # settings, theme, font table, document relationships and package properties.
+    template=json.loads(Path(__file__).with_name("docx-template.json").read_text(encoding="utf-8"))
+    if template.get("version")!=2:raise ValueError("Unsupported Word template")
+    def paragraph(t,k):
+        content="<w:br/>".join('<w:t xml:space="preserve">'+escape(line)+'</w:t>' for line in t.split("\n"))
+        return '<w:p><w:pPr><w:pStyle w:val="'+template["style_ids"].get(k,"Normal")+'"/></w:pPr><w:r>'+content+'</w:r></w:p>'
+    doc=template["prefix"]+"".join(paragraph(*pair) for pair in paras)+template["suffix"]
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(template["archive"]))) as source, zipfile.ZipFile(path,"w",zipfile.ZIP_DEFLATED) as z:
+        for info in source.infolist():z.writestr(info,doc.encode("utf-8") if info.filename=="word/document.xml" else source.read(info))
 
 def html_doc(paras):
-    tags={"title":"h1","heading":"h2","body":"p"}
-    return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Application document</title><style>@page{size:A4;margin:18mm}body{font:11pt Arial,sans-serif;max-width:174mm;margin:auto;color:#202d38}h1{font-size:20pt;margin:0 0 8pt}h2{font-size:13pt;margin:12pt 0 4pt;break-after:avoid}p{margin:0 0 6pt;white-space:pre-wrap;overflow-wrap:anywhere}</style>'+''.join(f'<{tags[k]}>{escape(t)}</{tags[k]}>' for t,k in paras)+'</html>'
+    tags={"title":"h1","heading":"h2","subject":"h2","notice":"p","contact":"p","item":"p","body":"p","salutation":"p","signature":"p"}
+    return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Application document</title><style>@page{size:A4;margin:20mm}body{font:11pt Arial,sans-serif;max-width:170mm;margin:auto;color:#222}h1{font-size:20pt;color:#182d43;margin:0 0 3pt}h2{font-size:11.5pt;color:#182d43;margin:9pt 0 3pt;break-after:avoid}p{margin:0 0 8pt;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.12}.contact{font-size:10pt;color:#404b56}.notice{color:#9c382a;font-weight:bold;font-size:9pt}.subject{font-size:12pt;margin:8pt 0 12pt}.item{font-size:10.5pt;margin-bottom:4pt}.signature{margin-top:6pt}</style>'+''.join(f'<{tags[k]} class="{k}">{escape(t)}</{tags[k]}>' for t,k in paras)+'</html>'
 
 def pdf(paras,path):
     # Type 1 Helvetica (WinAnsi). Fail explicitly for unsupported characters; HTML/DOCX retain full Unicode.
-    pages=[];lines=[];y=785
+    metrics={"title":(20,True,0,3),"heading":(11.5,True,9,3),"contact":(10,False,0,8),"item":(10.5,False,0,4),"subject":(12,True,8,12),"notice":(9,True,0,8),"salutation":(11,False,0,10),"signature":(11,False,6,0),"body":(11,False,0,8)}
+    pages=[];lines=[];y=777
     for t,k in paras:
-        size=18 if k=="title" else 13 if k=="heading" else 11
-        font="F2" if k!="body" else "F1"
-        for line in textwrap.wrap(t,width=27 if k=="title" else 37 if k=="heading" else 46) or [""]:
-            if y<55:pages.append(lines);lines=[];y=785
+        size,bold,before,after=metrics[k]
+        font="F2" if bold else "F1";width=int(480/(size*.72))
+        wrapped=[line for part in t.splitlines() for line in (textwrap.wrap(part,width=width) or [""])] or [""]
+        if y-before-size*(len(wrapped)+(2 if k in ("heading","title") else 0))<62 and k not in ("body","item") and lines:pages.append(lines);lines=[];y=777
+        y-=before
+        for line in wrapped:
+            if y<62:pages.append(lines);lines=[];y=777
             raw=line.encode("cp1252");esc=raw.replace(b"\\",b"\\\\").replace(b"(",b"\\(").replace(b")",b"\\)")
-            lines.append(f"BT /{font} {size} Tf 48 {y} Td (".encode()+esc+b") Tj ET")
-            y-=size+5
-        y-=5
+            lines.append(f"BT /{font} {size} Tf 57 {y} Td (".encode()+esc+b") Tj ET")
+            y-=size*1.18
+        y-=after
     if lines:pages.append(lines)
     objects=[b"<< /Type /Catalog /Pages 2 0 R >>",b"",b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
     pageids=[]
