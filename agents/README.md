@@ -1,6 +1,6 @@
 # Personal Agent Desk — initial feature preview
 
-Private local automation for Jay Amiel Ajoc's portfolio. Only two agents are implemented: **Master Secretary** and **Technical Description Generator**. No employer data or live secrets are included. This is an engineering-support prototype, not a certified survey product.
+Private local automation for Jay Amiel Ajoc's portfolio. Three agents are now implemented: **Master Secretary**, **Technical Description Generator**, and **Career Agent**. No employer data or live secrets are included. This is an engineering-support prototype, not a certified survey product.
 
 ## Architecture
 
@@ -13,13 +13,16 @@ flowchart TD
     R --> Q[(Per-workspace SQLite tasks + catalog + logs)]
     N[n8n schedule / manual trigger] -->|Private authenticated tick| Q
     Q --> W[Fixed PyQGIS worker]
+    Q --> J[Career screening worker]
+    J --> P[Approved public boards / manual listings / synthetic fixture]
+    J --> D
     C[Authorized local folders] --> W
     W --> A[CSV, PDFs, QGZ, GPKG, validation, ZIP]
     A --> D
     Q -. Opt-in generic status only .-> E[Telegram / SMTP]
 ```
 
-The coordinator starts one worker at a time per workspace, checks due tasks and deadlines, and prioritizes high/normal/low. A chat command creates an **awaiting input** draft, not an executable command. The deterministic router works without AI; optional local Ollama can classify a command into a known draft type only. It cannot select coordinates, read files, or execute shell commands. The registry accepts only validated typed parameters and fixed tool IDs. n8n can drive the queue using the included workflow; an embedded scheduler is the default offline fallback. Task states, progress logs, recurring reminders, manual to-dos, and notices persist locally. Interrupted running jobs are marked failed, not silently replayed. Retry requires explicit reconfirmation for technical jobs.
+The coordinator starts one worker at a time per workspace, checks due tasks and deadlines, and prioritizes high/normal/low. A chat command creates an **awaiting input** draft, not an executable command. The deterministic router works without AI; optional local Ollama can classify a command into a known draft type only. It cannot select coordinates, read files, or execute shell commands. The registry accepts only validated typed parameters and fixed tool IDs. n8n can drive the queue using the included workflow; an embedded scheduler is the default offline fallback. Task states, progress logs, recurring reminders, manual to-dos, and notices persist locally. Interrupted running jobs are marked failed, not silently replayed. Retry requires explicit reconfirmation for technical and career jobs. The Career Agent keeps its profile, source evidence, application stages and reminders in the same private workspace. See [Career Agent](CAREER.md) for its data contract and synthetic phone-ready exercise.
 
 ## Windows setup — not yet deployed on the Lenovo
 

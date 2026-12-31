@@ -6,12 +6,13 @@ Practical self-hosted automation inspired by real work in GIS, development-proje
 
 ## Personal AI Agent System (feature preview)
 
-The [Personal Agent Desk](agents/) adds a private mobile-friendly secretary and an approved PyQGIS technical description tool. It is independent from the existing enterprise-monitoring demonstration below. The first release includes only these two agents.
+The [Personal Agent Desk](agents/) adds a private mobile-friendly secretary, an approved PyQGIS technical description tool, and a Career Agent for evidence-based opportunity screening and manual application tracking. It is independent from the existing enterprise-monitoring demonstration below.
 
 - **Install:** extract the [feature branch ZIP](https://github.com/geeameal/n8n-automation-portfolio/archive/refs/heads/feature/personal-ai-agents.zip), install QGIS if needed, double-click `Install-Agents.cmd`, and select the personal or office workspace. Existing `Install.cmd` also offers agent setup separately after n8n installation.
 - **Manage:** double-click `Manage.cmd` and choose **A** for the Agent Desk, or use the installed per-user manager. The old n8n menu remains available.
 - **Demo:** open the authenticated local dashboard, scan its synthetic catalog, fill the technical form and confirm the source data. No employer data or AI API is required.
-- **Validation:** tested using real QGIS on Linux and synthetic geometry; Windows launcher, live n8n scheduling and Tailscale still need acceptance testing on the laptop. Do not use this preview as a certified survey.
+- **Career demo:** review synthetic candidate/job matches, source evidence, application drafts and tracking. [Career Agent guide](agents/CAREER.md). The private laptop can read explicitly approved employer job-board APIs or manually supplied postings. Nothing is submitted automatically.
+- **Validation:** tested using real QGIS on Linux, synthetic geometry, and Career Agent HTTP coordination with a private scheduler tick. Windows deployment, live provider feeds, n8n scheduling and Tailscale still need acceptance testing. Do not use this preview as a certified survey.
 
 See [architecture, setup, security, outputs and test checklist](agents/README.md).
 

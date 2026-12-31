@@ -16,6 +16,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY,entry TEXT);
             CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,task_id TEXT,at TEXT,message TEXT,notification_status TEXT);
             CREATE TABLE IF NOT EXISTS deadline_notices(task_id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS career_applications(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,job TEXT NOT NULL,status TEXT NOT NULL,notes TEXT NOT NULL,updated TEXT NOT NULL,synthetic INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS career_history(id INTEGER PRIMARY KEY,application_id TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS career_reminders(application_id TEXT NOT NULL,due TEXT NOT NULL,task_id TEXT NOT NULL,UNIQUE(application_id,due));
             """)
     @contextmanager
     def connect(self):
@@ -53,7 +56,7 @@ class Store:
         if repeat_seconds in (None,0): repeat_seconds=None
         elif not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000: raise ValueError("Recurrence must be 60 seconds to one year")
         if repeat_seconds and tool!="reminder": raise ValueError("Recurring reminders only in this release")
-        if draft and tool not in ("technical_description","reminder","todo"): raise ValueError("Tool cannot be drafted")
+        if draft and tool not in ("technical_description","career_search","reminder","todo"): raise ValueError("Tool cannot be drafted")
         p,ds=({}, {}) if draft else validate(tool,params or {},self.catalog())
         state="awaiting_input" if draft or tool=="todo" else "queued"
         id=uuid.uuid4().hex; stamp=now()
@@ -112,4 +115,38 @@ class Store:
         old=self.get(id)
         if not old or old["status"]!="failed": raise ValueError("Only failed tasks may be retried")
         # Re-confirm technical inputs; cannot silently use stale dataset snapshots.
-        return self.create(old["tool"],old["title"],old["params"],old["priority"],old["deadline"],draft=old["tool"]=="technical_description",parent_id=id)
+        return self.create(old["tool"],old["title"],old["params"],old["priority"],old["deadline"],draft=old["tool"] in ("technical_description","career_search"),parent_id=id)
+
+    def career_applications(self):
+        with self.connect() as c:
+            return [{**dict(r),"job":json.loads(r["job"]),"history":[dict(h) for h in c.execute("SELECT status,at FROM career_history WHERE application_id=? ORDER BY id",(r["id"],))],"reminders":[dict(t) for t in c.execute("SELECT due,task_id FROM career_reminders WHERE application_id=? ORDER BY due",(r["id"],))]} for r in c.execute("SELECT * FROM career_applications ORDER BY updated DESC LIMIT 500")]
+    def track_career(self,task_id,job,status,notes="",synthetic=False):
+        from .career import STATUSES
+        if status not in STATUSES:raise ValueError("Invalid application stage")
+        if notes:notes=clean_text(notes,"Application notes",500)
+        else:notes=""
+        identity=job["id"]
+        summary={k:job[k] for k in ("id","title","company","location","url","deadline","source","score","sponsorship")}
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            prev=c.execute("SELECT status,synthetic FROM career_applications WHERE id=?",(identity,)).fetchone()
+            if prev and bool(prev["synthetic"])!=bool(synthetic):raise ValueError("Synthetic and real applications must remain separate")
+            if not prev and status!="shortlisted":raise ValueError("Shortlist the job before tracking later stages")
+            c.execute("INSERT INTO career_applications VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET task_id=excluded.task_id,job=excluded.job,status=excluded.status,notes=excluded.notes,updated=excluded.updated",(identity,task_id,json.dumps(summary),status,notes,now(),int(synthetic)))
+            if not prev or prev["status"]!=status:c.execute("INSERT INTO career_history(application_id,status,at) VALUES (?,?,?)",(identity,status,now()))
+        return identity
+    def career_reminder(self,id,due):
+        stamp=utc_time(due)
+        if not stamp or stamp<=now():raise ValueError("Choose a future reminder time")
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            a=c.execute("SELECT * FROM career_applications WHERE id=?",(id,)).fetchone()
+            if not a:raise ValueError("Shortlist the application first")
+            old=c.execute("SELECT task_id FROM career_reminders WHERE application_id=? AND due=?",(id,stamp)).fetchone()
+            if old:return old["task_id"]
+            job=json.loads(a["job"]);title=("Synthetic reminder: " if a["synthetic"] else "Career follow-up: ")+job["title"]+" — "+job["company"]
+            task=uuid.uuid4().hex;created=now()
+            c.execute("INSERT INTO tasks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(task,"reminder",title,"queued",2,None,stamp,None,json.dumps({"message":title}),"{}",created,created,None,None,None))
+            c.execute("INSERT INTO career_reminders VALUES (?,?,?)",(id,stamp,task))
+            c.execute("INSERT INTO logs(task_id,at,message) VALUES (?,?,?)",(task,created,"Application reminder explicitly scheduled"))
+            return task
