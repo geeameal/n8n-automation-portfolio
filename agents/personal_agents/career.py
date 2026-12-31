@@ -20,6 +20,17 @@ SKILLS=("GIS","QGIS","PyQGIS","ArcGIS","Python","Google Earth Engine","JavaScrip
 STATUSES=("shortlisted","draft_reviewed","applied_manually","interview","offer","rejected","withdrawn")
 OUTPUTS={"career-results.json","career-shortlist.csv","application-briefs.md"}
 MAX_JOBS=150
+MAX_BOARDS=6
+
+def source_catalog():
+    return json.loads(Path(__file__).with_name("career-sources.json").read_text(encoding="utf-8"))
+
+def risk_flags(description,source="manual"):
+    patterns=[(r"\b(?:processing fee|registration fee|placement fee|pay upfront|advance payment|deposit required|training fee)\b","Fee/payment requested — verify employer independently"),(r"\b(?:guaranteed (?:job|visa|placement)|guaranteed sponsorship)\b","Guaranteed employment/visa claim — independently verify"),(r"\b(?:password|one.time password|OTP|bank account details|credit card details)\b","Sensitive information mentioned — do not share before legitimacy is verified")]
+    flags=[label for pattern,label in patterns if re.search(pattern,description,re.I)]
+    if source.startswith("facebook"):flags.insert(0,"Facebook lead — cross-check an official employer posting before applying")
+    if source=="manual":flags.insert(0,"User-supplied listing — check original employer source")
+    return flags
 
 def text(v,label,n=180,optional=False):
     if optional and v in (None,""):return ""
@@ -66,18 +77,24 @@ def job(j,source="manual",skill_basis="user-entered requirements"):
     link=url(j.get("url"))
     desc=text(j.get("description"),"Job listing description / sponsorship evidence",18000,True)
     skills=strings(j.get("skills",[]),"Job skill")
+    if j.get("skill_basis")=="detected keywords; not verified requirements":skill_basis=j["skill_basis"]
     closing=deadline(j.get("deadline"))
     if source=="manual" and not link:raise ValueError("Manual listings require the original HTTPS source link")
+    if source=="manual" and urlsplit(link).hostname in ("facebook.com","www.facebook.com","m.facebook.com","fb.com","www.fb.com","fb.watch","www.fb.watch"):
+        source="facebook:manual"
+    if not skills and source in ("manual","facebook:manual") and desc:
+        skills=detected_skills(desc+" "+title)
+        skill_basis="detected keywords; not verified requirements"
     if source=="synthetic":
         identity=(source+"|"+(link or (company+"|"+title+"|"+location))).casefold()
     else:
         parsed=urlsplit(link)
         identity="real|"+parsed.scheme.lower()+"://"+parsed.netloc.lower()+parsed.path+("?"+parsed.query if parsed.query else "")
     return {"id":hashlib.sha256(identity.encode()).hexdigest()[:24],"source":source,"title":title,"company":company,
-            "location":location,"url":link,"description":desc,"skills":skills,"skill_basis":skill_basis,"deadline":closing}
+            "location":location,"url":link,"description":desc,"skills":skills,"skill_basis":skill_basis,"deadline":closing,"verification":"synthetic" if source=="synthetic" else "unverified_social_lead" if source.startswith("facebook:") else "user_supplied" if source=="manual" else "public_board"}
 
 def boards(items):
-    if not isinstance(items,list) or not 1<=len(items)<=3:raise ValueError("Select one to three approved public employer boards")
+    if not isinstance(items,list) or not 1<=len(items)<=MAX_BOARDS:raise ValueError("Select one to six approved public employer boards")
     result=[]
     for b in items:
         if not isinstance(b,dict) or b.get("provider") not in ("greenhouse","lever"):raise ValueError("Approved source providers: Greenhouse or Lever")
@@ -156,7 +173,7 @@ def screen(candidate,jobs,preference="prefer",as_of=None):
         excluded=closed or (preference=="explicit_only" and sponsor["status"]!="explicit")
         relevance=bool(matched or role)
         out.append({**j,"matched":matched,"missing":missing,"role_match":role,"region_match":region,"score":score,
-                    "sponsorship":sponsor,"closed_by_supplied_date":closed,"eligible_for_shortlist":not excluded and relevance,
+                    "sponsorship":sponsor,"risk_flags":risk_flags(j["description"],j["source"]),"closed_by_supplied_date":closed,"eligible_for_shortlist":not excluded and relevance,
                     "reason":"Deadline date elapsed" if closed else "Explicit sponsorship wording not found" if excluded else "No role/skill overlap" if not relevance else "Review source and requirements"})
     sponsor_rank={"explicit":0,"conditional":1,"not_stated":2,"conflicting":3,"restrictive":4}
     return sorted(out,key=lambda r:(not r["eligible_for_shortlist"],sponsor_rank[r["sponsorship"]["status"]] if preference=="prefer" else 0,-r["score"],r["company"],r["title"]))

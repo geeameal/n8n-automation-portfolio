@@ -43,7 +43,7 @@ class Coordinator:
             if rc: raise RuntimeError("PyQGIS worker failed; see task logs. Confirm QGIS environment and input geometry.")
         finally:file.unlink(missing_ok=True)
     def execute(self,row):
-        id=row["id"];tool=row["tool"];output=None
+        id=row["id"];tool=row["tool"];output=None;notify_completion=True
         try:
             if tool=="catalog_scan":
                 out=self.tmp/(id+"-catalog.json");self.run_qgis(row,{"roots":self.roots},"catalog",out)
@@ -59,12 +59,19 @@ class Coordinator:
             elif tool=="career_search":
                 from .career import run
                 output=self.root/"outputs"/"career"/id
-                run(row["params"],output,lambda msg:self.store.log(id,msg))
+                report=run(row["params"],output,lambda msg:self.store.log(id,msg))
+                if report["mode"]=="boards":
+                    fresh=self.store.mark_career_seen([j["id"] for j in report["jobs"] if j["eligible_for_shortlist"]])
+                    report["counts"]["new_matches"]=len(fresh)
+                    for j in report["jobs"]:j["is_new_match"]=j["id"] in fresh
+                    (output/"career-results.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+                    self.store.log(id,f"{len(fresh)} new matching listings in this workspace.")
+                    if row["repeat_seconds"] and not fresh:notify_completion=False
                 if not all((output/f).is_file() for f in CAREER_OUTPUTS):raise RuntimeError("Incomplete career artifact set")
             elif tool=="reminder":self.store.log(id,"Reminder: "+row["params"]["message"])
             else:raise ValueError("Unapproved runnable tool")
             self.store.finish(id,"completed",output=str(output.relative_to(self.root)) if output else None)
-            self.notify(id,"completed")
+            if notify_completion:self.notify(id,"completed")
         except Exception as exc:
             self.store.finish(id,"failed",str(exc)[:500],str(output.relative_to(self.root)) if output and output.exists() else None)
             self.notify(id,"failed")

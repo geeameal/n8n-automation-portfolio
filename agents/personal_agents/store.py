@@ -18,6 +18,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS deadline_notices(task_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS career_applications(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,job TEXT NOT NULL,status TEXT NOT NULL,notes TEXT NOT NULL,updated TEXT NOT NULL,synthetic INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS career_history(id INTEGER PRIMARY KEY,application_id TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS career_seen(job_id TEXT PRIMARY KEY,first_seen TEXT NOT NULL,last_seen TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS career_reminders(application_id TEXT NOT NULL,due TEXT NOT NULL,task_id TEXT NOT NULL,UNIQUE(application_id,due));
             """)
     @contextmanager
@@ -55,9 +56,10 @@ class Store:
         due=utc_time(due) or now(); deadline=utc_time(deadline)
         if repeat_seconds in (None,0): repeat_seconds=None
         elif not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000: raise ValueError("Recurrence must be 60 seconds to one year")
-        if repeat_seconds and tool!="reminder": raise ValueError("Recurring reminders only in this release")
         if draft and tool not in ("technical_description","career_search","reminder","todo"): raise ValueError("Tool cannot be drafted")
         p,ds=({}, {}) if draft else validate(tool,params or {},self.catalog())
+        if repeat_seconds and not (tool=="reminder" or (tool=="career_search" and not draft and p.get("mode")=="boards" and repeat_seconds>=86400)):
+            raise ValueError("Repeated career search requires approved live boards and at least 24 hours")
         state="awaiting_input" if draft or tool=="todo" else "queued"
         id=uuid.uuid4().hex; stamp=now()
         with self.connect() as c:
@@ -69,8 +71,10 @@ class Store:
         if not old or old["status"]!="awaiting_input": raise ValueError("Task is not awaiting input")
         if not isinstance(priority,int) or isinstance(priority,bool) or not 1<=priority<=3: raise ValueError("Invalid priority")
         due=utc_time(due) or now();deadline=utc_time(deadline)
-        if repeat_seconds not in (None,0) and (old["tool"]!="reminder" or not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000): raise ValueError("Invalid recurrence")
+        if repeat_seconds not in (None,0) and (not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000): raise ValueError("Invalid recurrence")
         p,ds=validate(old["tool"],params,self.catalog())
+        if repeat_seconds and not (old["tool"]=="reminder" or (old["tool"]=="career_search" and p.get("mode")=="boards" and repeat_seconds>=86400)):
+            raise ValueError("Repeated career search requires approved live boards and at least 24 hours")
         state="awaiting_input" if old["tool"]=="todo" else "queued"
         with self.connect() as c:
             n=c.execute("UPDATE tasks SET params=?,datasets=?,status=?,priority=?,deadline=?,due=?,repeat_seconds=?,updated=? WHERE id=? AND status='awaiting_input'",(json.dumps(p),json.dumps(ds),state,priority,deadline,due,repeat_seconds or None,now(),id)).rowcount
@@ -150,3 +154,22 @@ class Store:
             c.execute("INSERT INTO career_reminders VALUES (?,?,?)",(id,stamp,task))
             c.execute("INSERT INTO logs(task_id,at,message) VALUES (?,?,?)",(task,created,"Application reminder explicitly scheduled"))
             return task
+
+    def stop_recurrence(self,id):
+        """Cancel the selected repeating search's next run; active work may finish."""
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM tasks WHERE id=? AND tool='career_search' AND repeat_seconds IS NOT NULL",(id,)).fetchone()
+            if not row or row["status"] not in ("queued","running"):raise ValueError("Select the active or next repeating career search")
+            state="cancelled" if row["status"]=="queued" else "running"
+            c.execute("UPDATE tasks SET repeat_seconds=NULL,status=?,updated=? WHERE id=?",(state,now(),id))
+        self.log(id,"User stopped recurring career search; an active run may finish")
+    def mark_career_seen(self,ids):
+        fresh=[];stamp=now()
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            for id in dict.fromkeys(ids):
+                exists=c.execute("SELECT 1 FROM career_seen WHERE job_id=?",(id,)).fetchone()
+                if not exists:fresh.append(id)
+                c.execute("INSERT INTO career_seen VALUES (?,?,?) ON CONFLICT(job_id) DO UPDATE SET last_seen=excluded.last_seen",(id,stamp,stamp))
+        return fresh

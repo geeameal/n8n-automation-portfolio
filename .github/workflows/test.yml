@@ -53,6 +53,8 @@ jobs:
         run: |
           node --check agents/personal_agents/web/app.js
           node --check agents/career-demo/demo.js
+      - name: Live career desk screening and mocked read-only API checks
+        run: node --test agents/career-live/test.mjs
       - name: Build synthetic career phone demo
         run: python agents/career-demo/build_demo.py --output /tmp/career-demo --as-of 2026-12-31
   agent-windows-parser:

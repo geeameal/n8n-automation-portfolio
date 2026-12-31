@@ -1,0 +1,11 @@
+{
+  "checked": "2026-12-31",
+  "note": "Public employer posting pages found during source research. Leads only; availability and eligibility must be confirmed directly. No source text was reproduced.",
+  "jobs": [
+    {"title":"Python / AI Solutions Full-Stack Developer","company":"Total Performance Consulting","location":"Manila, Philippines","skills":["Python","API","automation","JavaScript","SQL"],"description":"Source review suggests Python application development, integrations and workflow automation. Exact work requirements and availability must be checked.","url":"https://job-boards.greenhouse.io/perform-careers/jobs/4250843009"},
+    {"title":"AI Automation Specialist","company":"Eucalyptus","location":"Manila, Philippines","skills":["n8n","API","automation","SQL","data analysis"],"description":"Source review suggests workflow automation, webhooks and dashboards. Verify the role's hybrid Manila requirements.","url":"https://job-boards.greenhouse.io/eucalyptus/jobs/4765635005"},
+    {"title":"Survey Assistant (Part-Time/Full-Time)","company":"Woolpert","location":"Brisbane, Australia","skills":["surveying","GIS","data analysis"],"description":"Source review suggests assisting surveyors with field and office tasks. Verify whether studying surveying is a requirement.","url":"https://job-boards.greenhouse.io/woolpert/jobs/4091197009"},
+    {"title":"AI Platform Support Engineer (APAC)","company":"Lightning AI","location":"Philippines; Singapore","skills":["Python","API","automation"],"description":"Source review suggests AI platform support. Verify actual technical criteria and experience requirements.","url":"https://job-boards.greenhouse.io/lightningai/jobs/7733713003"},
+    {"title":"Software Engineer (All Levels)","company":"KoBold Metals","location":"Australia or other eligible locations","skills":["Python","GIS","JavaScript"],"description":"Source review indicates geographically restricted work authorization. Verify eligibility and all required technical skills.","url":"https://job-boards.greenhouse.io/koboldmetals/jobs/4510145005"}
+  ]
+}

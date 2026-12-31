@@ -44,6 +44,7 @@ function showTasks(){
       if(t.tool==='todo')actions.append(btn('Mark complete',()=>api('/api/tasks/'+t.id+'/complete',{}).then(refresh)));
     }
     if(t.status==='completed'&&t.tool==='career_search')actions.append(btn('Review shortlist',()=>showCareerResults(t.id)));
+    if(t.tool==='career_search'&&t.repeat_seconds&&['queued','running'].includes(t.status))actions.append(btn('Stop future searches',async()=>{if(confirm('Stop recurring search? An active run may finish.')){await api('/api/tasks/'+t.id+'/stop-repeat',{});await refresh()}}));
     if(t.status==='failed')actions.append(btn('Retry / reconfirm',()=>api('/api/tasks/'+t.id+'/retry',{}).then(refresh)));
     actions.append(btn('Progress log',async()=>{$('detailTitle').textContent=t.title;const logs=await api('/api/tasks/'+t.id+'/logs');$('logText').textContent=logs.map(l=>new Date(l.at).toLocaleString()+'  '+l.message).join('\n');$('details').showModal()}));
     for(const f of t.outputs||[]){const a=node('a',f);a.href='/api/files/'+t.id+'/'+encodeURIComponent(f);a.download=f;actions.append(a)}
@@ -89,13 +90,14 @@ function careerMode(){
  const m=$('careerMode').value;$('careerProfile').classList.toggle('hidden',m==='demo');$('careerManual').classList.toggle('hidden',m!=='manual');$('careerBoards').classList.toggle('hidden',m!=='boards')
 }
 $('careerMode').onchange=careerMode;
-for(let i=0;i<3;i++){
+for(let i=0;i<6;i++){
  const row=node('div',undefined,'three');const lab=(title,control)=>{const l=node('label',title);l.append(control);return l};
  const source=node('select');source.id='boardProvider'+i;source.add(new Option('Greenhouse','greenhouse'));source.add(new Option('Lever','lever'));
  const slug=node('input');slug.id='boardSlug'+i;slug.placeholder='Employer board ID';
  const company=node('input');company.id='boardCompany'+i;company.placeholder='Employer name';
  row.append(lab('Provider',source),lab('Board ID',slug),lab('Employer',company));$('careerBoardRows').append(row)
 }
+$('careerPresets').onclick=()=>action(async()=>{const x=await api('/api/career/sources');for(let i=0;i<6;i++){const b=x.boards[i];$('boardProvider'+i).value=b.provider;$('boardSlug'+i).value=b.slug;$('boardCompany'+i).value=b.company}say('Recommended boards filled. Review and authorize before running.')});
 function currentManual(){return {title:$('careerJobTitle').value,company:$('careerCompany').value,location:$('careerLocation').value,deadline:$('careerClosing').value,url:$('careerURL').value,skills:list($('careerJobSkills').value),description:$('careerDescription').value}}
 function clearManual(){for(const id of ['careerJobTitle','careerCompany','careerLocation','careerClosing','careerURL','careerJobSkills','careerDescription'])$(id).value=''}
 $('careerAddJob').onclick=()=>action(()=>{const j=currentManual();if(!j.title||!j.company||!j.url)throw Error('Enter title, employer and source URL');if(manualJobs.length>=29)throw Error('Maximum 30 listings');manualJobs.push(j);clearManual();$('careerJobCount').textContent=manualJobs.length+' additional listing(s): '+manualJobs.map(j=>j.title).join(', ')});
@@ -104,8 +106,8 @@ $('careerForm').onsubmit=e=>{e.preventDefault();action(async()=>{
  const mode=$('careerMode').value;const p={mode,sponsorship:$('careerSponsor').value,confirmed:$('careerConfirm').checked};
  if(mode!=='demo')p.profile={name:$('careerName').value,skills:list($('careerSkills').value),facts:list($('careerFacts').value,'\n'),roles:list($('careerRoles').value),regions:list($('careerRegions').value)};
  if(mode==='manual'){const j=currentManual();p.jobs=[...manualJobs];if(j.title||j.company||j.url)p.jobs.push(j)}
- if(mode==='boards'){p.authorize_boards=$('careerAuthorize').checked;p.boards=[];for(let i=0;i<3;i++){const slug=$('boardSlug'+i).value,company=$('boardCompany'+i).value;if(slug||company)p.boards.push({provider:$('boardProvider'+i).value,slug,company})}}
- const body={params:p,priority:Number($('careerPriority').value),due:date('careerDue')};
+ if(mode==='boards'){p.authorize_boards=$('careerAuthorize').checked;p.boards=[];for(let i=0;i<6;i++){const slug=$('boardSlug'+i).value,company=$('boardCompany'+i).value;if(slug||company)p.boards.push({provider:$('boardProvider'+i).value,slug,company})}}
+ const body={params:p,priority:Number($('careerPriority').value),due:date('careerDue'),repeat_seconds:mode==='boards'?Number($('careerRepeat').value):0};
  if(careerDraft)await api('/api/tasks/'+careerDraft+'/submit',body);else await api('/api/tasks',{...body,tool:'career_search',title:'Career opportunity search'});
  careerDraft=null;$('careerConfirm').checked=false;$('careerDraftLabel').textContent='Career search queued.';say('Career search scheduled. Review the resulting shortlist in Tasks & outputs.');await refresh()
 })};
@@ -129,11 +131,12 @@ function showCareerApplications(){
 }
 async function showCareerResults(id){
  careerReportId=id;careerReport=await api('/api/career/results/'+id);const r=careerReport;
- $('careerResults').classList.remove('hidden');$('careerSummary').textContent=(r.mode==='demo'?'SYNTHETIC — not real vacancies. ':'')+r.counts.unique+' unique listings · '+r.counts.shortlist+' reviewable matches. '+r.scoring+' · Sources: '+r.sources.map(s=>s.source+' ('+s.status+')').join(', ');
+ $('careerResults').classList.remove('hidden');$('careerSummary').textContent=(r.mode==='demo'?'SYNTHETIC — not real vacancies. ':'')+r.counts.unique+' unique listings · '+r.counts.shortlist+' reviewable matches. '+(r.counts.new_matches===undefined?'':r.counts.new_matches+' new. ')+r.scoring+' · Sources: '+r.sources.map(s=>s.source+' ('+s.status+')').join(', ');
  const host=$('careerJobs');host.replaceChildren();
  for(const j of r.jobs){
    const card=node('article',undefined,'task');const line=node('div',undefined,'taskline');const title=node('div');title.append(node('h3',j.title),node('div',j.company+' · '+j.location,'meta'));line.append(title,node('span',j.score+'/100','status'));card.append(line);
    card.append(node('p','Sponsorship: '+stageLabel(j.sponsorship.status)+' | Deadline: '+(j.deadline||'not stated')),node('div',j.sponsorship.evidence||'No explicit sponsorship evidence.','meta'),node('div','Skills matched: '+(j.matched.join(', ')||'none')+' | review gaps: '+(j.missing.join(', ')||'none listed')+' ('+j.skill_basis+')','meta'),node('div',j.reason,'meta'));
+   if(j.risk_flags?.length)card.append(node('p',j.risk_flags.join(' · '),'error'));
    const actions=node('div',undefined,'actions');
    if(j.url){const a=node('a','Original posting');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a)}
    if(j.draft){

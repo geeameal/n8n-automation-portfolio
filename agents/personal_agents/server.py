@@ -134,6 +134,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,list(st.catalog().values()))
             if path=="/api/events":return self.send(200,st.events())
             if path=="/api/career/applications":return self.send(200,st.career_applications())
+            if path=="/api/career/sources":
+                from .career import source_catalog
+                return self.send(200,source_catalog())
             if path.startswith("/api/career/results/"):
                 return self.send(200,self.app.agent.career_report(path.rsplit("/",1)[-1]))
             parts=path.split("/")
@@ -197,6 +200,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action=="submit":st.submit(id,body.get("params"),body.get("priority",2),body.get("deadline"),body.get("due"),body.get("repeat_seconds"))
                 elif action=="complete":st.complete_todo(id)
                 elif action=="retry":id=st.retry(id)
+                elif action=="stop-repeat":st.stop_recurrence(id)
                 else:return self.send(404,{"error":"Unknown action"})
             if self.app.agent.embedded_scheduler:self.app.agent.tick()
             return self.send(200,{"id":id})
