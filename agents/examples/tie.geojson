@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","name":"Synthetic control","crs":{"type":"name","properties":{"name":"EPSG:32651"}},"features":[{"type":"Feature","properties":{"name":"SYNTHETIC-NOT-BLLM"},"geometry":{"type":"Point","coordinates":[499990,699990]}}]}

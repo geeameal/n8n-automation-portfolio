@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personal Agent Desk</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body>
+<header><div><span class="brand">Agent Desk</span><span id="workspace" class="chip"></span></div><button id="logout" class="secondary hidden">Sign out</button></header>
+<main>
+<section id="login" class="panel login"><h1>Unlock your workspace</h1><p>Use the access key saved locally during installation. No cloud account required.</p><form id="loginForm"><label>Access key<input id="key" type="password" required autocomplete="current-password"></label><button>Unlock</button></form><p id="loginError" role="alert" class="error"></p></section>
+<div id="desk" class="hidden">
+<div class="intro"><div><h1>Master Secretary</h1><p>Plan your work, delegate approved tools, and review results.</p></div><button class="secondary" id="refresh">Refresh</button></div>
+<div id="stats" class="stats"></div>
+<div id="notice" class="notice hidden" role="status"></div>
+<div class="columns">
+<section class="panel command"><h2>Tell your secretary</h2><p>Commands become drafts. The secretary asks you to confirm all inputs before any tool runs.</p><form id="commandForm"><label for="command" class="sr">Command</label><textarea id="command" required placeholder="Generate the technical description and map layout for San Roque FMR."></textarea><button>Delegate task</button></form></section>
+<section class="panel"><h2>Quick task</h2><form id="quickForm"><label>Type<select id="quickTool"><option value="todo">To-do</option><option value="reminder">Reminder</option></select></label><label>Task / message<input id="quickMessage" required maxlength="500" placeholder="Review formation footprint"></label><div class="two"><label>Priority<select id="quickPriority"><option value="1">High</option><option value="2" selected>Normal</option><option value="3">Low</option></select></label><label>Deadline<input type="datetime-local" id="quickDeadline"></label></div><div class="two"><label>Remind at<input type="datetime-local" id="quickDue"></label><label>Repeat<select id="quickRepeat"><option value="0">Never</option><option value="86400">Daily</option><option value="604800">Weekly</option></select></label></div><button>Add task</button></form></section>
+</div>
+<section class="panel"><div class="sectionhead"><div><h2>Technical Description Generator</h2><p id="draftLabel">Create a new technical task, or select an awaiting-input task below.</p></div><button id="clearDraft" class="secondary">New task</button></div>
+<form id="tdForm"><div class="two"><label>Project name<input name="project_name" required maxlength="120"></label><label>Location<input name="location" required maxlength="120"></label></div>
+<div class="two"><label>Formation polygon<select name="polygon_id" required></select></label><label>Road centerline<select name="centerline_id" required></select></label></div>
+<div class="two"><label>Verified control point (catalog)<select name="tie_id"></select></label><label>Control / BLLM reference<input name="tie_reference" required maxlength="120"></label></div>
+<div class="three" id="manualTie"><label>Tie X / Easting<input name="tie_x" type="number" step="any"></label><label>Tie Y / Northing<input name="tie_y" type="number" step="any"></label><label>Tie source CRS<input name="tie_crs" placeholder="EPSG:…"></label></div>
+<div class="three"><label>Working projected metric CRS<input name="project_crs" required placeholder="EPSG:…"></label><label>Original starting vertex<input name="starting_corner" type="number" min="1" value="1" required></label><label>Page size<select name="page_size"><option>A4</option><option>A3</option></select></label></div>
+<div class="two"><label>Prepared by<input name="prepared_by" required maxlength="120"></label><label>Output folder within workspace<input name="output_folder" value="technical-descriptions" pattern="[A-Za-z0-9_-]{1,48}"></label></div>
+<label>Layout preference<select name="layout_preference"><option value="detail">Closer boundary detail</option><option value="context">Wider surrounding context</option></select></label><label>Optional authorized local imagery<select name="imagery_id"></select></label><label class="check"><input name="imagery_authorized" type="checkbox">I have permission to use this imagery in the generated project and map.</label>
+<div class="two"><label>Priority<select id="tdPriority"><option value="1">High</option><option value="2" selected>Normal</option><option value="3">Low</option></select></label><label>Deadline<input type="datetime-local" id="tdDeadline"></label></div>
+<label class="check"><input name="confirmed" type="checkbox" required>I confirm the selected polygon, centerline, tie point/coordinates, appropriate CRS and starting corner. Output is a draft, not a certified survey.</label>
+<div class="actions"><button>Queue technical description</button><button type="button" class="secondary" id="fillDemo">Fill synthetic example</button></div></form></section>
+<section class="panel"><div class="sectionhead"><div><h2>Authorized datasets</h2><p>Only host-approved folders are scanned. Confirm source CRS, geometry, and extent before selecting.</p></div><button id="scan">Refresh catalog</button></div><div id="catalog" class="catalog"></div></section>
+<section class="panel"><div class="sectionhead"><div><h2>Tasks & outputs</h2><p>Jobs survive restarts. Interrupted work is marked failed and must be retried explicitly.</p></div><select id="filter" aria-label="Filter tasks"><option value="">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="awaiting_input">Awaiting input</option></select></div><div id="tasks"></div></section>
+<section class="panel"><h2>Notifications</h2><div id="events"></div></section>
+</div></main>
+<dialog id="details"><div class="sectionhead"><h2 id="detailTitle">Task log</h2><button id="closeDetail" class="secondary">Close</button></div><pre id="logText"></pre></dialog>
+<footer>Local-first · No arbitrary shell execution · Licensed Geodetic Engineer verification required</footer>
+</body></html>

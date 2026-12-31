@@ -4,6 +4,17 @@
 
 Practical self-hosted automation inspired by real work in GIS, development-project monitoring, field verification, and business operations. The public demonstrations use synthetic data, never confidential employer records or live credentials.
 
+## Personal AI Agent System (feature preview)
+
+The [Personal Agent Desk](agents/) adds a private mobile-friendly secretary and an approved PyQGIS technical description tool. It is independent from the existing enterprise-monitoring demonstration below. The first release includes only these two agents.
+
+- **Install:** extract the [feature branch ZIP](https://github.com/geeameal/n8n-automation-portfolio/archive/refs/heads/feature/personal-ai-agents.zip), install QGIS if needed, double-click `Install-Agents.cmd`, and select the personal or office workspace. Existing `Install.cmd` also offers agent setup separately after n8n installation.
+- **Manage:** double-click `Manage.cmd` and choose **A** for the Agent Desk, or use the installed per-user manager. The old n8n menu remains available.
+- **Demo:** open the authenticated local dashboard, scan its synthetic catalog, fill the technical form and confirm the source data. No employer data or AI API is required.
+- **Validation:** tested using real QGIS on Linux and synthetic geometry; Windows launcher, live n8n scheduling and Tailscale still need acceptance testing on the laptop. Do not use this preview as a certified survey.
+
+See [architecture, setup, security, outputs and test checklist](agents/README.md).
+
 ## Projects
 
 | Project | Demonstration | Status |

@@ -1,0 +1,115 @@
+"""SQLite job queue with atomic claim, persistent status/logs and recurring due dates."""
+import sqlite3,json,uuid,threading
+from contextlib import contextmanager
+from pathlib import Path
+from datetime import datetime,timedelta,timezone
+from .registry import now,utc_time,clean_text,validate
+
+class Store:
+    def __init__(self,root):
+        self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.path=self.root/"tasks.sqlite3"
+        with self.connect() as c:
+            c.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,tool TEXT,title TEXT,status TEXT,priority INTEGER,deadline TEXT,due TEXT,repeat_seconds INTEGER,params TEXT,datasets TEXT,created TEXT,updated TEXT,error TEXT,parent_id TEXT,output_dir TEXT, UNIQUE(parent_id,due));
+            CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY,task_id TEXT,at TEXT,message TEXT);
+            CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY,entry TEXT);
+            CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,task_id TEXT,at TEXT,message TEXT,notification_status TEXT);
+            CREATE TABLE IF NOT EXISTS deadline_notices(task_id TEXT PRIMARY KEY);
+            """)
+    @contextmanager
+    def connect(self):
+        c=sqlite3.connect(self.path,timeout=15);c.row_factory=sqlite3.Row
+        try:
+            with c:yield c
+        finally:c.close()
+    def catalog(self):
+        with self.connect() as c:return {r["id"]:json.loads(r["entry"]) for r in c.execute("SELECT * FROM catalog")}
+    def replace_catalog(self,entries):
+        with self.connect() as c:
+            c.execute("DELETE FROM catalog");c.executemany("INSERT INTO catalog VALUES (?,?)",[(r["id"],json.dumps(r)) for r in entries])
+    def log(self,id,message):
+        with self.connect() as c:c.execute("INSERT INTO logs(task_id,at,message) VALUES (?,?,?)",(id,now(),str(message)[:1500]))
+    def event(self,id,message):
+        with self.connect() as c:c.execute("INSERT INTO events(task_id,at,message,notification_status) VALUES (?,?,?,'local')",(id,now(),message[:500]))
+    def events(self):
+        with self.connect() as c:return [dict(r) for r in c.execute("SELECT * FROM events ORDER BY id DESC LIMIT 100")]
+    @staticmethod
+    def decode(r):
+        if r is None:return None
+        d=dict(r);d["params"]=json.loads(d["params"]);d["datasets"]=json.loads(d["datasets"]);return d
+    def get(self,id):
+        with self.connect() as c:return self.decode(c.execute("SELECT * FROM tasks WHERE id=?",(id,)).fetchone())
+    def list(self):
+        with self.connect() as c:return [self.decode(r) for r in c.execute("SELECT * FROM tasks ORDER BY created DESC,rowid DESC LIMIT 250")]
+    def logs(self,id):
+        with self.connect() as c:return [dict(r) for r in c.execute("SELECT at,message FROM logs WHERE task_id=? ORDER BY id",(id,))]
+    def create(self,tool,title,params=None,priority=2,deadline=None,due=None,repeat_seconds=None,draft=False,parent_id=None):
+        from .registry import TOOLS
+        if tool not in TOOLS: raise ValueError("Unapproved tool")
+        title=clean_text(title,"Task title",500)
+        if not isinstance(priority,int) or isinstance(priority,bool) or not 1<=priority<=3: raise ValueError("Priority must be 1–3")
+        due=utc_time(due) or now(); deadline=utc_time(deadline)
+        if repeat_seconds in (None,0): repeat_seconds=None
+        elif not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000: raise ValueError("Recurrence must be 60 seconds to one year")
+        if repeat_seconds and tool!="reminder": raise ValueError("Recurring reminders only in this release")
+        if draft and tool not in ("technical_description","reminder","todo"): raise ValueError("Tool cannot be drafted")
+        p,ds=({}, {}) if draft else validate(tool,params or {},self.catalog())
+        state="awaiting_input" if draft or tool=="todo" else "queued"
+        id=uuid.uuid4().hex; stamp=now()
+        with self.connect() as c:
+            c.execute("INSERT INTO tasks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(id,tool,title,state,priority,deadline,due,repeat_seconds,json.dumps(p),json.dumps(ds),stamp,stamp,None,parent_id,None))
+        self.log(id,"Awaiting confirmed inputs" if state=="awaiting_input" else "Queued")
+        return id
+    def submit(self,id,params,priority=2,deadline=None,due=None,repeat_seconds=None):
+        old=self.get(id)
+        if not old or old["status"]!="awaiting_input": raise ValueError("Task is not awaiting input")
+        if not isinstance(priority,int) or isinstance(priority,bool) or not 1<=priority<=3: raise ValueError("Invalid priority")
+        due=utc_time(due) or now();deadline=utc_time(deadline)
+        if repeat_seconds not in (None,0) and (old["tool"]!="reminder" or not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000): raise ValueError("Invalid recurrence")
+        p,ds=validate(old["tool"],params,self.catalog())
+        state="awaiting_input" if old["tool"]=="todo" else "queued"
+        with self.connect() as c:
+            n=c.execute("UPDATE tasks SET params=?,datasets=?,status=?,priority=?,deadline=?,due=?,repeat_seconds=?,updated=? WHERE id=? AND status='awaiting_input'",(json.dumps(p),json.dumps(ds),state,priority,deadline,due,repeat_seconds or None,now(),id)).rowcount
+            if not n: raise ValueError("Task changed; refresh")
+        self.log(id,"Inputs confirmed")
+    def recover(self):
+        with self.connect() as c:
+            rows=c.execute("SELECT id FROM tasks WHERE status='running'").fetchall()
+            c.execute("UPDATE tasks SET status='failed',error='Interrupted by service restart; inspect partial files and retry explicitly.',updated=? WHERE status='running'",(now(),))
+        for r in rows:self.log(r["id"],"Interrupted; not automatically re-executed")
+    def overdue(self):
+        with self.connect() as c:
+            rows=c.execute("SELECT id,title FROM tasks WHERE deadline IS NOT NULL AND deadline<=? AND status IN ('queued','running','awaiting_input') AND id NOT IN (SELECT task_id FROM deadline_notices)",(now(),)).fetchall()
+            for r in rows:
+                c.execute("INSERT OR IGNORE INTO deadline_notices VALUES (?)",(r["id"],))
+                c.execute("INSERT INTO events(task_id,at,message,notification_status) VALUES (?,?,?,'local')",(r["id"],now(),"Deadline reached: "+r["title"]))
+        return [r["id"] for r in rows]
+    def claim(self):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM tasks WHERE status='queued' AND due<=? ORDER BY priority ASC, COALESCE(deadline,'9999'),due,created LIMIT 1",(now(),)).fetchone()
+            if not row:return None
+            c.execute("UPDATE tasks SET status='running',updated=? WHERE id=?",(now(),row["id"]))
+        self.log(row["id"],"Running approved tool");return self.get(row["id"])
+    def finish(self,id,state,error=None,output=None):
+        if state not in ("completed","failed"): raise ValueError("Invalid finish state")
+        with self.connect() as c:
+            row=c.execute("SELECT * FROM tasks WHERE id=? AND status='running'",(id,)).fetchone()
+            if not row: raise ValueError("Task not running")
+            c.execute("UPDATE tasks SET status=?,updated=?,error=?,output_dir=? WHERE id=?",(state,now(),error,output,id))
+            if state=="completed" and row["repeat_seconds"]:
+                period=timedelta(seconds=row["repeat_seconds"]);due=datetime.fromisoformat(row["due"])+period; current=datetime.now(timezone.utc)
+                if due<=current: due+=period*(int((current-due)/period)+1)
+                c.execute("INSERT OR IGNORE INTO tasks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(uuid.uuid4().hex,row["tool"],row["title"],"queued",row["priority"],None,due.isoformat(timespec="seconds"),row["repeat_seconds"],row["params"],row["datasets"],now(),now(),None,id,None))
+        self.log(id,state+(": "+error if error else ""));self.event(id,state+": "+row["title"])
+    def complete_todo(self,id):
+        with self.connect() as c:
+            n=c.execute("UPDATE tasks SET status='completed',updated=? WHERE id=? AND status='awaiting_input' AND tool='todo'",(now(),id)).rowcount
+            if not n: raise ValueError("Only open secretary to-dos may be completed manually")
+        self.log(id,"Marked complete by user");self.event(id,"To-do completed")
+    def retry(self,id):
+        old=self.get(id)
+        if not old or old["status"]!="failed": raise ValueError("Only failed tasks may be retried")
+        # Re-confirm technical inputs; cannot silently use stale dataset snapshots.
+        return self.create(old["tool"],old["title"],old["params"],old["priority"],old["deadline"],draft=old["tool"]=="technical_description",parent_id=id)

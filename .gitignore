@@ -13,3 +13,12 @@ node_modules/
 # Local native runtime/backup artifacts (normally outside repo)
 n8nPortfolio/
 *.request
+
+# Agent workspaces and runtime secrets belong outside Git.
+__pycache__/
+*.pyc
+PersonalAgentDesk/
+access.json
+notifications.json
+stop.request
+instance.lock
