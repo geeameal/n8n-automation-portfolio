@@ -25,6 +25,12 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(r["matched"],["QGIS","Python"]);self.assertEqual(r["gaps"],["ArcGIS"])
             self.assertTrue(r["synthetic"])
             self.assertNotIn("ArcGIS", " ".join(x[0] for x in r["cv"]))
+            self.assertEqual(sum(k=="role" for _,k in r["cv"]),2)
+            self.assertEqual(sum(k=="bullet" for _,k in r["cv"]),5)
+            for field in ("headline","summary"):
+                self.assertIn((fixture()["candidate"][field],field),r["cv"])
+            for entry in fixture()["candidate"]["experience"]:
+                for part in entry.split(";"):self.assertIn(part.strip(),[t for t,k in r["cv"]])
             letter=" ".join(x[0] for x in r["letter"])
             self.assertIn("I developed Python and QGIS scripts",letter)
             self.assertNotIn("Relevant evidence",letter)
@@ -43,6 +49,8 @@ class ApplicationTests(unittest.TestCase):
                     self.assertIn("Professional experience" if stem=="tailored-cv" else "Dear Hiring Manager,",words)
                     self.assertGreater(len(words),150)
                     self.assertGreater(len(doc.findall(".//w:pStyle",ns)),1)
+                    for part in doc.findall(".//w:r",ns):
+                        self.assertEqual(part.find("w:rPr/w:i",ns).get("{"+ns["w"]+"}val"),"0")
                 self.assertTrue((out/(stem+".pdf")).read_bytes().startswith(b"%PDF-1.4"))
             self.assertEqual(len(digest(out/"application-package.zip")),64)
 

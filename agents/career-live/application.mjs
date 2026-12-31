@@ -9,7 +9,7 @@ const arr=(v,n=30,max=500)=>{if(!Array.isArray(v)||v.length>n)throw Error('Too m
 export const fields=['experience','education','credentials','projects','facts'];
 export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
  if(!confirmed)throw Error('Confirm candidate facts and selected opportunity');
- const c={name:line(candidate.name,120),contact:line(candidate.contact||'',250),skills:arr(candidate.skills,80,120)};
+ const c={name:line(candidate.name,120),contact:line(candidate.contact||'',250),skills:arr(candidate.skills,80,120),headline:line(candidate.headline||'',160),summary:line(candidate.summary||'',800)};
  if(!c.name||!c.skills.length)throw Error('Name and verified skills are required');
  for(const k of fields)c[k]=arr(candidate[k]||[]);
  if(!fields.some(k=>c[k].length))throw Error('Provide verified evidence or experience');
@@ -24,8 +24,20 @@ export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
  const matched=c.skills.filter(s=>j.requirements.some(r=>normalize(r)===normalize(s))),gaps=j.requirements.filter(r=>!c.skills.some(s=>normalize(r)===normalize(s)));
  const relevance=x=>matched.filter(k=>has(x,k)).length,order=a=>[...a].sort((a,b)=>relevance(b)-relevance(a));
  const section=(title,items)=>items.length?[[title,'heading'],...items.map(x=>[x,'item'])]:[];
- const cv=[[c.name,'title'],...(c.contact?[[c.contact,'contact']]:[]),...section('Technical skills',[[...matched,...c.skills.filter(s=>!matched.includes(s))].join(', ')])];
- for(const [k,label] of [['experience','Professional experience'],['education','Education'],['credentials','Professional credentials'],['projects','Selected projects'],['facts','Additional experience']])cv.push(...section(label,k==='projects'||k==='facts'?order(c[k]):c[k]));
+ const experienceSection=entries=>{
+  if(!entries.length)return [];
+  const result=[['Professional experience','heading']];
+  for(const entry of entries){
+   const parts=entry.split(';').map(x=>x.trim());
+   if(parts.length>1&&(/ [—–] /.test(parts[0]))&&parts.every(Boolean))result.push([parts[0],'role'],...parts.slice(1).map(x=>[x,'bullet']));
+   else result.push([entry,'item']);
+  }
+  return result;
+ };
+ const cv=[[c.name,'title'],...(c.headline?[[c.headline,'headline']]:[]),...(c.contact?[[c.contact,'contact']]:[])];
+ if(c.summary)cv.push(['Professional summary','heading'],[c.summary,'summary']);
+ cv.push(...experienceSection(c.experience),...section('Technical skills',[[...matched,...c.skills.filter(s=>!matched.includes(s))].join(', ')]));
+ for(const [k,label] of [['education','Education'],['credentials','Professional credentials'],['projects','Selected projects'],['facts','Additional experience']])cv.push(...section(label,k==='projects'||k==='facts'?order(c[k]):c[k]));
  // Only convert confirmed action-led facts into first-person sentences, without adding claims.
  const toSentence=(fact,also=false)=>{
    const t=fact.trim().replace(/[.!?]+$/,'');
@@ -64,7 +76,7 @@ function writeZip(entries){
 }
 export function zip(entries){return writeZip(Object.fromEntries(Object.entries(entries).map(([n,v])=>[n,stored(v)])))}
 function templateEntries(template){
- if(template?.version!==2)throw Error('Word template unavailable. Refresh the desk.');
+ if(template?.version!==3)throw Error('Word template unavailable. Refresh the desk.');
  const a=Uint8Array.from(atob(template.archive),c=>c.charCodeAt(0)),dv=new DataView(a.buffer),u16=p=>dv.getUint16(p,true),u32=p=>dv.getUint32(p,true);
  const end=a.length-22;if(u32(end)!==0x06054b50||u16(end+20)!==0)throw Error('Invalid bundled Word template');
  const count=u16(end+10),decoder=new TextDecoder(),entries={};let pos=u32(end+16);
@@ -77,22 +89,22 @@ function templateEntries(template){
 }
 export function docx(paras,template){
  const entries=templateEntries(template);
- const body=paras.map(([t,k])=>'<w:p><w:pPr><w:pStyle w:val="'+xml(template.style_ids[k]||template.style_ids.body)+'"/></w:pPr><w:r>'+String(t).split(/\r?\n/).map(part=>'<w:t xml:space="preserve">'+xml(part)+'</w:t>').join('<w:br/>')+'</w:r></w:p>').join('');
+ const body=paras.map(([t,k])=>'<w:p><w:pPr><w:pStyle w:val="'+xml(template.style_ids[k]||template.style_ids.body)+'"/></w:pPr><w:r>'+(template.run_properties[k]||template.run_properties.body)+String(t).split(/\r?\n/).map(part=>'<w:t xml:space="preserve">'+xml(part)+'</w:t>').join('<w:br/>')+'</w:r></w:p>').join('');
  entries['word/document.xml']=stored(template.prefix+body+template.suffix,true);return writeZip(entries)
 }
 export function printable(paras){
- const tag={title:'h1',heading:'h2',subject:'h2',notice:'p',contact:'p',item:'p',body:'p',salutation:'p',signature:'p'};
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Application document</title><style>@page{size:A4;margin:20mm}body{font:11pt Arial,sans-serif;max-width:170mm;margin:auto;color:#222}h1{font-size:20pt;color:#182d43;margin:0 0 3pt}h2{font-size:11.5pt;color:#182d43;margin:9pt 0 3pt;break-after:avoid}p{margin:0 0 8pt;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.12}.contact{font-size:10pt;color:#404b56}.notice{color:#9c382a;font-weight:bold;font-size:9pt}.subject{font-size:12pt;margin:8pt 0 12pt}.item{font-size:10.5pt;margin-bottom:4pt}.signature{margin-top:6pt}</style>'+paras.map(([t,k])=>'<'+tag[k]+' class="'+k+'">'+xml(t)+'</'+tag[k]+'>').join('')+'</html>'
+ const tag={headline:'p',summary:'p',role:'p',bullet:'p',title:'h1',heading:'h2',subject:'h2',notice:'p',contact:'p',item:'p',body:'p',salutation:'p',signature:'p'};
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Application document</title><style>@page{size:A4;margin:20mm}body{font:11pt Arial,sans-serif;max-width:170mm;margin:auto;color:#222}h1{font-size:22pt;color:#182d43;margin:0 0 3pt}h2{font-size:12pt;color:#182d43;margin:9pt 0 3pt;break-after:avoid}p{margin:0 0 8pt;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.12}.contact{font-size:10pt;color:#404b56}.notice{color:#9c382a;font-weight:bold;font-size:9pt}.subject{font-size:12pt;margin:8pt 0 12pt}.item{font-size:10.5pt;margin-bottom:4pt}.headline{font-size:12pt;font-weight:bold;color:#404b56;margin-bottom:3pt}.summary{margin-bottom:6pt}.role{font-weight:bold;margin:4pt 0 3pt;break-after:avoid}.bullet{padding-left:12pt;text-indent:-10pt;margin-bottom:3pt}.bullet::before{content:"•  "}.signature{margin-top:6pt}</style>'+paras.map(([t,k])=>'<'+tag[k]+' class="'+k+'">'+xml(t)+'</'+tag[k]+'>').join('')+'</html>'
 }
 // Byte strings with WinAnsi standard font. Unicode fallback is printable HTML and DOCX.
 const win1252='€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
 function win(t){let out='';for(const c of t){const n=c.codePointAt(0);if(n<128||(n>=160&&n<=255))out+=c;else {const i=win1252.indexOf(c);if(i<0||/[\x80-\x9f]/.test(c))throw Error('Unsupported PDF character');out+=String.fromCharCode(i+128)}}return out}
-const styleMetrics={title:[20,true,0,3],heading:[11.5,true,9,3],contact:[10,false,0,8],item:[10.5,false,0,4],subject:[12,true,8,12],notice:[9,true,0,8],salutation:[11,false,0,10],signature:[11,false,6,0],body:[11,false,0,8]};
+const styleMetrics={headline:[12,true,0,3],summary:[11,false,0,6],role:[11,true,4,3],bullet:[10.5,false,0,3],title:[22,true,0,3],heading:[12,true,10,4],contact:[10,false,0,8],item:[10.5,false,0,4],subject:[12,true,8,12],notice:[9,true,0,8],salutation:[11,false,0,10],signature:[11,false,6,0],body:[11,false,0,8]};
 function wrap(t,max){const result=[];for(const raw of String(t).split(/\r?\n/)){let current='';for(const word of raw.split(/\s+/)){if(!word)continue;if(current&&(current.length+1+word.length<=max)){current+=' '+word;continue}if(current){result.push(current);current=''}let remaining=word;while(remaining.length>max){result.push(remaining.slice(0,max));remaining=remaining.slice(max)}current=remaining}result.push(current)}return result}
 export function pdf(paras){let lines=[],pages=[],y=777;
  for(const [t,k] of paras){const [n,bold,before,after]=styleMetrics[k]||styleMetrics.body,font=bold?'F2':'F1',limit=Math.floor(480/(n*0.72));const wrapped=wrap(t,limit);
-  if(y-before-n*(wrapped.length+((k==='heading'||k==='title')?2:0))<62&&k!=='body'&&k!=='item'&&lines.length){pages.push(lines);lines=[];y=777}y-=before;
-  for(const line of wrapped){if(y<62){pages.push(lines);lines=[];y=777}const escaped=win(line).replaceAll('\\','\\\\').replaceAll('(','\\(').replaceAll(')','\\)');lines.push('BT /'+font+' '+n+' Tf 57 '+y+' Td ('+escaped+') Tj ET');y-=n*1.18}y-=after}if(lines.length)pages.push(lines);
+  if(y-before-n*(wrapped.length+((k==='heading'||k==='title'||k==='role')?2:0))<62&&!['body','item','bullet','summary'].includes(k)&&lines.length){pages.push(lines);lines=[];y=777}y-=before;
+  for(const [i,line] of wrapped.entries()){if(y<62){pages.push(lines);lines=[];y=777}const escaped=win(k==='bullet'?(i===0?'• ':'   ')+line:line).replaceAll('\\','\\\\').replaceAll('(','\\(').replaceAll(')','\\)');lines.push('BT /'+font+' '+n+' Tf 57 '+y+' Td ('+escaped+') Tj ET');y-=n*1.18}y-=after}if(lines.length)pages.push(lines);
  const obj=['<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'],ids=[];
  for(const page of pages){const id=obj.length+1,str=page.join('\n');ids.push(id);obj.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+str.length+' >>\nstream\n'+str+'\nendstream')}
  obj[1]='<< /Type /Pages /Count '+ids.length+' /Kids ['+ids.map(n=>n+' 0 R').join(' ')+'] >>';

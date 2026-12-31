@@ -154,8 +154,8 @@ enter().catch(e=>$('loginError').textContent=e.message);setInterval(()=>{if(csrf
 
 let applicationDraft=null,applicationReport=null,applicationTask=null;
 const appFields={experience:'appExperience',education:'appEducation',credentials:'appCredentials',projects:'appProjects',facts:'appFacts'};
-function appCandidate(){return {name:$('appName').value,contact:$('appContact').value,skills:list($('appSkills').value),...Object.fromEntries(Object.entries(appFields).map(([k,id])=>[k,list($(id).value,'\n')]))}}
-function fillAppCandidate(c){$('appName').value=c.name||'';$('appContact').value=c.contact||'';$('appSkills').value=(c.skills||[]).join(', ');for(const [k,id] of Object.entries(appFields))$(id).value=(c[k]||[]).join('\n')}
+function appCandidate(){return {name:$('appName').value,contact:$('appContact').value,headline:$('appHeadline').value,summary:$('appProfessionalSummary').value,skills:list($('appSkills').value),...Object.fromEntries(Object.entries(appFields).map(([k,id])=>[k,list($(id).value,'\n')]))}}
+function fillAppCandidate(c){$('appName').value=c.name||'';$('appContact').value=c.contact||'';$('appHeadline').value=c.headline||'';$('appProfessionalSummary').value=c.summary||'';$('appSkills').value=(c.skills||[]).join(', ');for(const [k,id] of Object.entries(appFields))$(id).value=(c[k]||[]).join('\n')}
 function appKey(){return 'agent-application-candidate:'+ $('workspace').textContent}
 $('appProfile').onclick=()=>{const c=appCandidate();fillAppCandidate({...c,name:$('careerName').value,skills:list($('careerSkills').value),facts:list($('careerFacts').value,'\n')})};
 $('appSave').onclick=()=>action(()=>{if(!$('appConfirm').checked)throw Error('Confirm verified facts before saving.');const c=appCandidate();if(!c.name||!c.skills.length)throw Error('Enter name and skills.');localStorage.setItem(appKey(),JSON.stringify(c));say('Verified candidate record saved locally in this browser.')});

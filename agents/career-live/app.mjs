@@ -1,5 +1,5 @@
 import {prepare as prepareApplication,packageFiles,fields as preparedFields} from "/application.mjs";
-import {DOCX_TEMPLATE,SOURCES,LEADS,FIXTURE} from "/data.mjs";
+import {DOCX_TEMPLATE,SOURCES,LEADS,FIXTURE,APPLICATION_FIXTURE} from "/data.mjs";
 import {safeLink,canonical,makeJob,screen,draft,detectSkills,stages,day} from "/core.mjs";
 const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n};
@@ -102,8 +102,8 @@ profileUI();render();renderImports();
 
 // Application specialist: no network calls or actual submission, draft review version retained locally.
 const prepIds={experience:"prepExperience",education:"prepEducation",credentials:"prepCredentials",projects:"prepProjects",facts:"prepFacts"};
-const readPrep=()=>({name:$("prepName").value.trim(),contact:$("prepContact").value.trim(),skills:list($("prepSkills").value),...Object.fromEntries(preparedFields.map(k=>[k,list($(prepIds[k]).value,"\n")]))});
-function fillPrep(c){$("prepName").value=c.name||"";$("prepContact").value=c.contact||"";$("prepSkills").value=(c.skills||[]).join(", ");for(const k of preparedFields)$(prepIds[k]).value=(c[k]||[]).join("\n")}
+const readPrep=()=>({name:$("prepName").value.trim(),contact:$("prepContact").value.trim(),headline:$("prepHeadline").value.trim(),summary:$("prepProfessionalSummary").value.trim(),skills:list($("prepSkills").value),...Object.fromEntries(preparedFields.map(k=>[k,list($(prepIds[k]).value,"\n")]))});
+function fillPrep(c){$("prepName").value=c.name||"";$("prepContact").value=c.contact||"";$("prepHeadline").value=c.headline||"";$("prepProfessionalSummary").value=c.summary||"";$("prepSkills").value=(c.skills||[]).join(", ");for(const k of preparedFields)$(prepIds[k]).value=(c[k]||[]).join("\n")}
 function fillPrepNotice(j){$("prepTitle").value=j.title||"";$("prepCompany").value=j.company||"";$("prepUrl").value=j.url||"";$("prepDeadline").value=j.deadline||"";$("prepRequirements").value=(j.skills||j.requirements||[]).join("\n");$("prepRecipient").value="";$("prepAttachments").value=""}
 function clearReview(){pendingPackage=null;$("prepResult").classList.add("hidden");$("prepApproval").checked=false;$("prepSubmit").classList.add("hidden");$("prepReviewStatus").textContent=""}
 let pendingPackage=null,prepJob=null;
@@ -114,13 +114,13 @@ $("prepSave").onclick=()=>{try{const c=readPrep();if(!$("prepConfirm").checked)t
 $("prepClear").onclick=()=>{if(confirm("Clear saved preparation candidate record from this browser?")){localStorage.removeItem(KEY+"preparation-candidate");fillPrep({});clearReview();toast("Candidate record cleared.")}};
 function openPreparation(j){prepJob=j;clearReview();fillPrepNotice(j);if(!readPrep().name&&profile.confirmed)fillPrep({...profile});$("prepConfirm").checked=false;tab("prepare");toast("Review the selected posting and candidate details.")} 
 // Synthetic example does not overwrite an existing saved candidate record.
-$("prepDemo").onclick=()=>{try{prepJob=null;const candidate={name:"Demo Candidate",contact:"demo@example.invalid",skills:["GIS","QGIS","Python","SQL"],experience:["GIS Assistant — Synthetic Mapping Studio (2023–2025); produced test maps."],education:["Example degree — Fictional Institute"],credentials:["Synthetic training course — demo only"],projects:["Developed Python and QGIS scripts for synthetic road geometry."],facts:["Created mock monitoring reports with Python."]},job={title:"GIS Analyst",company:"Synthetic Infrastructure Lab",requirements:["QGIS","Python","ArcGIS"],attachments:["CV","Cover letter","Proof of qualification"]};showPackage(prepareApplication(candidate,job,{synthetic:true,confirmed:true}));toast("Synthetic package generated. No real data used.")}catch(e){toast(e.message)}};
+$("prepDemo").onclick=()=>{try{prepJob=null;const {candidate,notice:job}=APPLICATION_FIXTURE;showPackage(prepareApplication(candidate,job,{synthetic:true,confirmed:true}));toast("Synthetic package generated. No real data used.")}catch(e){toast(e.message)}};
 $("prepForm").onsubmit=e=>{e.preventDefault();try{if(prepJob?.source==="synthetic")throw Error("Use the synthetic example button for fictional listings.");const j={title:$("prepTitle").value,company:$("prepCompany").value,url:$("prepUrl").value,deadline:$("prepDeadline").value,recipient:$("prepRecipient").value,requirements:list($("prepRequirements").value,"\n"),attachments:list($("prepAttachments").value,"\n")};if(prepJob&&canonical(j.url)!==prepJob.id)prepJob=null;showPackage(prepareApplication(readPrep(),j,{confirmed:$("prepConfirm").checked}));toast("Draft package ready for review.")}catch(e){toast(e.message)}};
 function showPackage(result){clearReview();const pack=packageFiles(result,DOCX_TEMPLATE);pendingPackage={result,pack,job:prepJob};$("prepSummary").textContent=(result.synthetic?"SYNTHETIC EXAMPLE · ":"")+result.notice.title+" — "+result.notice.company+" · "+result.matched.length+" matched keywords";
  for(const [k,id] of [["cv","prepCv"],["letter","prepLetter"]]){const node=$(id);node.replaceChildren(...result[k].map(([t,kind])=>{const part=el(kind==="title"?"h3":kind==="heading"||kind==="subject"?"h4":"p",t,"doc-"+kind);return part}))}
  $("prepEmail").textContent=result.email;$("prepChecklist").textContent=result.checklist.join("\n");$("prepWarnings").textContent=pack.warnings.join(" ");$("prepWarnings").classList.toggle("hidden",!pack.warnings.length);
  const downloads=$("prepDownloads");downloads.replaceChildren(button("Download draft ZIP",()=>download(result.synthetic?"synthetic-application.zip":"draft-application.zip",pack.archive,"application/zip"),"primary"));
- for(const [name,data] of Object.entries(pack.files)){const type=name.endsWith(".pdf")?"application/pdf":name.endsWith(".docx")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":name.endsWith(".html")?"text/html;charset=utf-8":"text/plain;charset=utf-8";downloads.append(button(name,()=>download(name.endsWith(".docx")?name.replace(".docx","-v2.docx"):name,data,type)))}
+ for(const [name,data] of Object.entries(pack.files)){const type=name.endsWith(".pdf")?"application/pdf":name.endsWith(".docx")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":name.endsWith(".html")?"text/html;charset=utf-8":"text/plain;charset=utf-8";const filename=name.endsWith(".docx")?name.replace(".docx","-v3.docx"):name.endsWith(".pdf")?name.replace(".pdf","-v3.pdf"):name;downloads.append(button(filename,()=>download(filename,data,type)))}
  $("prepResult").classList.remove("hidden");$("prepResult").scrollIntoView({behavior:"smooth"});
 }
 $("prepForm").addEventListener("input",()=>{if(pendingPackage)clearReview()});

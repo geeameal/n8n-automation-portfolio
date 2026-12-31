@@ -76,6 +76,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  words=' '.join(x.text or '' for x in doc.findall('.//w:t',ns))
  assert 'Demo Example' in words and sys.argv[1] in words and '__APPLICATION_BODY__' not in words
  assert len(words)>150 and len(doc.findall('.//w:pStyle',ns))>1
+ assert all(r.find('w:rPr/w:i',ns).get('{'+ns['w']+'}val') == '0' for r in doc.findall('.//w:r',ns))
 `,expected],{input:Buffer.from(pkg.files[name])});
  }
  assert.ok(r.email.startsWith('SYNTHETIC'));assert.ok(pkg.files['tailored-cv.pdf'] instanceof Uint8Array);
@@ -84,4 +85,22 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  assert.equal(u.warnings.length,2);assert.match(u.files['cv-print.html'],/中文 &amp; &lt;Test&gt;/);
  assert.ok(u.files['tailored-cv.docx']);assert.equal(u.files['tailored-cv.pdf'],undefined);
  assert.throws(()=>prepare(c,{...j,recipient:'abc@example.invalid\ncc:bad'},{confirmed:true}));
+});
+
+test('full CV uses verified summary, structured employment and legacy plain entries',async()=>{
+ const {prepare,packageFiles}=await import('./application.mjs');
+ const f=JSON.parse(readFileSync(new URL('../personal_agents/application-fixture.json',import.meta.url),'utf8'));
+ const template=JSON.parse(readFileSync(new URL('../personal_agents/docx-template.json',import.meta.url),'utf8'));
+ const r=prepare(f.candidate,f.notice,{confirmed:true,synthetic:true});
+ assert.ok(r.cv.some(([t,k])=>k==='headline'&&t===f.candidate.headline));
+ assert.ok(r.cv.some(([t,k])=>k==='summary'&&t===f.candidate.summary));
+ assert.equal(r.cv.filter(x=>x[1]==='role').length,2);
+ assert.equal(r.cv.filter(x=>x[1]==='bullet').length,5);
+ for(const e of f.candidate.experience)for(const part of e.split(';'))assert.ok(r.cv.some(x=>x[0]===part.trim()));
+ const pkg=packageFiles(r,template);
+ assert.match(pkg.files['cv-print.html'],/class="bullet"/);
+ assert.ok(pkg.files['tailored-cv.pdf']);
+ const old=prepare({...f.candidate,headline:undefined,summary:undefined,experience:['A verified fact; more context']},f.notice,{confirmed:true,synthetic:true});
+ assert.ok(old.cv.some(([t,k])=>t==='A verified fact; more context'&&k==='item'));
+ assert.ok(!old.cv.some(([t,k])=>k==='summary'||k==='headline'));
 });
