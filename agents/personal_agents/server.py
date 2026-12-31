@@ -61,16 +61,16 @@ class App:
         self.agent.start()
     def command(self,command):
         tool,title=interpret(command)
-        if self.settings.get("ollama_model"):
+        if self.settings.get("ollama_model") and tool=="todo":
             # No parameters, credentials, catalog paths or shell commands are sent.
             # This optional local router may only suggest one approved draft type.
             try:
                 import urllib.request
                 body=json.dumps({"model":self.settings["ollama_model"],"stream":False,"format":"json","options":{"num_predict":48},
-                    "prompt":"Classify the text as technical_description, career_search, reminder, or todo. Return only JSON with key tool. Do not execute it. Text: "+title}).encode()
+                    "prompt":"Classify the text as technical_description, career_search, application_prepare, reminder, or todo. Return only JSON with key tool. Do not execute it. Text: "+title}).encode()
                 with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/generate",data=body,headers={"Content-Type":"application/json"}),timeout=8) as response:
                     guess=json.loads(json.loads(response.read())["response"]).get("tool")
-                    if guess in ("technical_description","career_search","reminder","todo"):tool=guess
+                    if guess in ("technical_description","career_search","application_prepare","reminder","todo"):tool=guess
             except Exception:pass
         return self.agent.store.create(tool,title,draft=True)
 
@@ -137,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/career/sources":
                 from .career import source_catalog
                 return self.send(200,source_catalog())
+            if path.startswith("/api/application/results/"):
+                return self.send(200,self.app.agent.application_report(path.rsplit("/",1)[-1]))
             if path.startswith("/api/career/results/"):
                 return self.send(200,self.app.agent.career_report(path.rsplit("/",1)[-1]))
             parts=path.split("/")
@@ -188,6 +190,14 @@ class Handler(BaseHTTPRequestHandler):
                 job=next((j for j in report["jobs"] if j["id"]==body.get("job_id")),None)
                 if not job or not job["eligible_for_shortlist"]:raise ValueError("Choose a reviewable listing from an actual completed search")
                 id=st.track_career(body["task_id"],job,body.get("status"),body.get("notes",""),report["mode"]=="demo")
+            elif path in ("/api/application/approve","/api/application/record-submission"):
+                if body.get("confirmed") is not True:raise ValueError("Explicit confirmation required")
+                id=body.get("task_id");report=self.app.agent.application_report(id)
+                if body.get("digest")!=report["digest"]:raise ValueError("Package changed; review the current version")
+                if path.endswith("/approve"):st.approve_application(id,report["digest"])
+                else:
+                    if report["synthetic"]:raise ValueError("Synthetic example cannot be recorded as a real submission")
+                    st.record_application_submission(id,report["digest"],body.get("note"))
             elif path=="/api/career/remind":
                 if body.get("confirmed") is not True:raise ValueError("Confirm the reminder time")
                 id=st.career_reminder(body.get("application_id"),body.get("due"))

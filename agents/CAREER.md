@@ -68,3 +68,7 @@ Artifacts download only for completed jobs. Application tracking and reminders r
 - Core and existing QGIS/Kobo regressions run separately. Static preview remains a precomputed Python replay. The live desk uses separate Worker and JavaScript matching logic tested with mocked feed responses; private-site login and end-to-end live provider connectivity require acceptance testing.
 
 Production acceptance: use one approved employer board and manually verify sample postings against their official site, test error handling and update, confirm privacy, review generated CV/letter evidence, test scheduled search and follow-up, and only then consider expanding to other source adapters.
+
+## Separate application preparation
+
+Open **Prepare application** from a Career result or use the separate form. The [Application Preparation Agent](APPLICATION.md) uses verified candidate facts, produces editable draft documents, checklist and ZIP, and records human review before manual submission. Nothing is sent automatically.

@@ -40,9 +40,11 @@ function showTasks(){
     if(t.status==='awaiting_input'){
       if(t.tool==='technical_description')actions.append(btn('Confirm inputs',()=>{draft=t.id;$('draftLabel').textContent='Awaiting inputs for: '+t.title;TD.scrollIntoView({behavior:'smooth'});}));
       if(t.tool==='career_search')actions.append(btn('Confirm career inputs',()=>openCareerDraft(t)));
+      if(t.tool==='application_prepare')actions.append(btn('Confirm preparation inputs',()=>openApplicationDraft(t)));
       if(t.tool==='reminder')actions.append(btn('Schedule reminder',()=>{const v=prompt('Reminder time (YYYY-MM-DDTHH:MM in your local time)');if(!v)return;const at=new Date(v);if(isNaN(at))throw Error('Invalid date');return api('/api/tasks/'+t.id+'/submit',{params:{message:t.title},due:at.toISOString(),priority:t.priority}).then(refresh)}));
       if(t.tool==='todo')actions.append(btn('Mark complete',()=>api('/api/tasks/'+t.id+'/complete',{}).then(refresh)));
     }
+    if(t.status==='completed'&&t.tool==='application_prepare')actions.append(btn('Review application package',()=>showApplication(t.id)));
     if(t.status==='completed'&&t.tool==='career_search')actions.append(btn('Review shortlist',()=>showCareerResults(t.id)));
     if(t.tool==='career_search'&&t.repeat_seconds&&['queued','running'].includes(t.status))actions.append(btn('Stop future searches',async()=>{if(confirm('Stop recurring search? An active run may finish.')){await api('/api/tasks/'+t.id+'/stop-repeat',{});await refresh()}}));
     if(t.status==='failed')actions.append(btn('Retry / reconfirm',()=>api('/api/tasks/'+t.id+'/retry',{}).then(refresh)));
@@ -59,11 +61,11 @@ async function refresh(){
     showTasks();$('events').replaceChildren(...events.map(e=>node('div',new Date(e.at).toLocaleString()+' · '+e.message,'event')));if(!events.length)$('events').append(node('p','Completion, failure and reminder notices appear here.'));
   }finally{refreshing=false}
 }
-async function enter(){const s=await api('/api/session');$('workspace').textContent=s.workspace;if(!s.authenticated)return;csrf=s.csrf;$('login').classList.add('hidden');$('desk').classList.remove('hidden');$('logout').classList.remove('hidden');await refresh()}
+async function enter(){const s=await api('/api/session');$('workspace').textContent=s.workspace;if(!s.authenticated)return;csrf=s.csrf;$('login').classList.add('hidden');$('desk').classList.remove('hidden');$('logout').classList.remove('hidden');loadApplicationCandidate();await refresh()}
 $('loginForm').onsubmit=e=>{e.preventDefault();api('/api/login',{key:$('key').value}).then(()=>{$('key').value='';return enter()}).catch(err=>$('loginError').textContent=err.message)};
 $('logout').onclick=()=>api('/api/logout',{}).then(()=>location.reload());
 $('refresh').onclick=()=>action(refresh);$('filter').onchange=showTasks;
-$('commandForm').onsubmit=e=>{e.preventDefault();action(async()=>{const r=await api('/api/command',{command:$('command').value});$('command').value='';await refresh();const t=tasks.find(t=>t.id===r.id);if(t?.tool==='technical_description'){draft=t.id;$('draftLabel').textContent='Awaiting inputs for: '+t.title;TD.scrollIntoView({behavior:'smooth'})}else if(t?.tool==='career_search')openCareerDraft(t);say('Draft created. Confirm missing inputs in the task list.')})};
+$('commandForm').onsubmit=e=>{e.preventDefault();action(async()=>{const r=await api('/api/command',{command:$('command').value});$('command').value='';await refresh();const t=tasks.find(t=>t.id===r.id);if(t?.tool==='technical_description'){draft=t.id;$('draftLabel').textContent='Awaiting inputs for: '+t.title;TD.scrollIntoView({behavior:'smooth'})}else if(t?.tool==='career_search')openCareerDraft(t);else if(t?.tool==='application_prepare')openApplicationDraft(t);say('Draft created. Confirm missing inputs in the task list.')})};
 $('quickForm').onsubmit=e=>{e.preventDefault();action(async()=>{const tool=$('quickTool').value,message=$('quickMessage').value;const repeat=Number($('quickRepeat').value);if(tool==='todo'&&repeat)throw Error('Recurring reminders only');await api('/api/tasks',{tool,title:message,params:{message},priority:Number($('quickPriority').value),due:date('quickDue'),deadline:date('quickDeadline'),repeat_seconds:repeat});$('quickMessage').value='';say('Task saved');await refresh()})};
 $('scan').onclick=()=>action(async()=>{await api('/api/catalog/scan',{});say('Catalog scan queued. Refresh when it completes.');await refresh()});
 $('clearDraft').onclick=()=>{draft=null;TD.reset();$('draftLabel').textContent='Create a new technical task, or select an awaiting-input task below.';showCatalog()};
@@ -140,7 +142,7 @@ async function showCareerResults(id){
    const actions=node('div',undefined,'actions');
    if(j.url){const a=node('a','Original posting');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a)}
    if(j.draft){
-      actions.append(btn('Read application draft',()=>{$('detailTitle').textContent='Draft — '+j.title;$('logText').textContent=j.draft.cover_letter+'\n\nCV focus: '+j.draft.cv_focus.join(', ')+'\n\n'+j.draft.review_checklist.join('\n');$('details').showModal()}));
+      actions.append(btn('Prepare separate application package',()=>openPreparation(j)),btn('Read application draft',()=>{$('detailTitle').textContent='Draft — '+j.title;$('logText').textContent=j.draft.cover_letter+'\n\nCV focus: '+j.draft.cv_focus.join(', ')+'\n\n'+j.draft.review_checklist.join('\n');$('details').showModal()}));
       actions.append(btn('Shortlist / track',async()=>{if(careerApplications.some(a=>a.id===j.id)){ $('careerTracker').scrollIntoView({behavior:'smooth'});return };await api('/api/career/track',{task_id:id,job_id:j.id,status:'shortlisted',confirmed:true});await refresh();say('Application tracked. Nothing was submitted.')}));
    }
    card.append(actions);host.append(card)
@@ -149,3 +151,24 @@ async function showCareerResults(id){
 }
 careerMode();
 enter().catch(e=>$('loginError').textContent=e.message);setInterval(()=>{if(csrf)refresh().catch(()=>{})},5000);
+
+let applicationDraft=null,applicationReport=null,applicationTask=null;
+const appFields={experience:'appExperience',education:'appEducation',credentials:'appCredentials',projects:'appProjects',facts:'appFacts'};
+function appCandidate(){return {name:$('appName').value,contact:$('appContact').value,skills:list($('appSkills').value),...Object.fromEntries(Object.entries(appFields).map(([k,id])=>[k,list($(id).value,'\n')]))}}
+function fillAppCandidate(c){$('appName').value=c.name||'';$('appContact').value=c.contact||'';$('appSkills').value=(c.skills||[]).join(', ');for(const [k,id] of Object.entries(appFields))$(id).value=(c[k]||[]).join('\n')}
+function appKey(){return 'agent-application-candidate:'+ $('workspace').textContent}
+$('appProfile').onclick=()=>{const c=appCandidate();fillAppCandidate({...c,name:$('careerName').value,skills:list($('careerSkills').value),facts:list($('careerFacts').value,'\n')})};
+$('appSave').onclick=()=>action(()=>{if(!$('appConfirm').checked)throw Error('Confirm verified facts before saving.');const c=appCandidate();if(!c.name||!c.skills.length)throw Error('Enter name and skills.');localStorage.setItem(appKey(),JSON.stringify(c));say('Verified candidate record saved locally in this browser.')});
+function loadApplicationCandidate(){try{const c=JSON.parse(localStorage.getItem(appKey())||'null');if(c)fillAppCandidate(c)}catch{}}
+function openApplicationDraft(t){loadApplicationCandidate();applicationDraft=t.id;$('applicationLabel').textContent='Confirm preparation inputs: '+t.title;$('applicationPanel').scrollIntoView({behavior:'smooth'})}
+function openPreparation(j){if(j.source==='synthetic'){$('applicationPanel').scrollIntoView({behavior:'smooth'});say('Use Queue synthetic example for fictional job data.');return}applicationDraft=null;loadApplicationCandidate();$('appTitle').value=j.title;$('appCompany').value=j.company;$('appUrl').value=j.url;$('appDeadline').value=j.deadline||'';$('appRequirements').value=j.skills.join('\n');$('appRecipient').value='';$('appAttachments').value='';$('appConfirm').checked=false;$('applicationPanel').scrollIntoView({behavior:'smooth'})}
+async function queueApplication(params){const b={params,priority:2};if(applicationDraft)await api('/api/tasks/'+applicationDraft+'/submit',b);else await api('/api/tasks',{...b,tool:'application_prepare',title:params.mode==='synthetic'?'Synthetic preparation example':'Prepare application package'});applicationDraft=null;$('applicationLabel').textContent='Preparation queued. Review package in Tasks & outputs.';say('Preparation queued. No application sent.');await refresh()}
+$('applicationDemo').onclick=()=>action(()=>queueApplication({mode:'synthetic',confirmed:true}));
+$('applicationForm').onsubmit=e=>{e.preventDefault();action(()=>queueApplication({mode:'manual',confirmed:$('appConfirm').checked,candidate:appCandidate(),notice:{title:$('appTitle').value,company:$('appCompany').value,url:$('appUrl').value,deadline:$('appDeadline').value,recipient:$('appRecipient').value,requirements:list($('appRequirements').value,'\n'),attachments:list($('appAttachments').value,'\n')}}))};
+async function showApplication(id){applicationTask=id;applicationReport=await api('/api/application/results/'+id);const r=applicationReport,rev=r.review;
+$('applicationReview').classList.remove('hidden');$('appReviewMeta').textContent=(r.synthetic?'SYNTHETIC — ':'')+r.notice.title+' · '+r.notice.company+' · Package '+r.digest.slice(0,12)+(rev?.submitted?' · Manual submission recorded':rev?.digest===r.digest?' · Approved':' · Draft');
+$('appReviewText').textContent=['CV',...r.cv.map(x=>x[0]),'','COVER LETTER',...r.letter.map(x=>x[0]),'','EMAIL',r.email,'','CHECKLIST',...r.checklist,...r.warnings].join('\n');
+$('appReviewDownloads').replaceChildren();const t=tasks.find(t=>t.id===id);for(const f of t?.outputs||[]){const a=node('a',f);a.href='/api/files/'+id+'/'+encodeURIComponent(f);a.download=f;$('appReviewDownloads').append(a)}
+$('appApproval').checked=false;$('appSubmission').classList.toggle('hidden',r.synthetic||rev?.digest!==r.digest||!!rev?.submitted);$('appApprove').disabled=!!rev?.submitted;$('applicationReview').scrollIntoView({behavior:'smooth'})}
+$('appApprove').onclick=()=>action(async()=>{if(!applicationReport||!$('appApproval').checked)throw Error('Review and confirm the exact package first.');await api('/api/application/approve',{task_id:applicationTask,digest:applicationReport.digest,confirmed:true});await showApplication(applicationTask);say('Draft version approved; nothing submitted.')});
+$('appRecord').onclick=()=>action(async()=>{if(!applicationReport||!$('appNote').value.trim())throw Error('Enter actual submission reference.');if(!confirm('Confirm that you personally submitted this application? Nothing is sent.'))return;await api('/api/application/record-submission',{task_id:applicationTask,digest:applicationReport.digest,confirmed:true,note:$('appNote').value});await showApplication(applicationTask);say('Manual submission recorded.')});

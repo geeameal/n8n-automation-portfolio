@@ -2,6 +2,7 @@
 import math,re
 from datetime import datetime,timezone
 TOOLS={"technical_description":{"label":"Technical description generator","required":["polygon_id","centerline_id","project_name","location","project_crs","tie_reference","starting_corner","prepared_by","page_size","confirmed"]},
+       "application_prepare":{"label":"Application preparation","required":["mode","confirmed"]},
        "career_search":{"label":"Career opportunity screening","required":["mode","confirmed"]},
        "reminder":{"label":"Secretary reminder","required":["message"]},"todo":{"label":"Secretary task","required":["message"]},"catalog_scan":{"label":"Refresh dataset catalog","required":[]}}
 def clean_text(v,name,limit=160):
@@ -26,6 +27,9 @@ def number(v,name):
 def validate(tool,p,catalog):
     if tool not in TOOLS or not isinstance(p,dict): raise ValueError("Unknown tool or invalid parameters")
     if tool=="catalog_scan": return {},{}
+    if tool=="application_prepare":
+        from .application import validate_params
+        return validate_params(p),{}
     if tool=="career_search":
         from .career import validate_params
         return validate_params(p),{}
@@ -66,5 +70,6 @@ def interpret(command):
     if "technical description" in lower or "tie line" in lower or "bearing" in lower:
         return "technical_description",text
     if lower.startswith(("remind ","reminder ","remind me ")): return "reminder",text
+    if re.search(r"\b(?:prepare|tailor|draft|generate|build)\b",lower) and re.search(r"\b(?:application(?: package)?|cover letter|cv|resume)\b",lower): return "application_prepare",text
     if re.search(r"\b(jobs?|vacanc(?:y|ies)|career|hiring|employment|recruitment|job applications?|cover letter|cv|resume|sponsorship)\b",lower): return "career_search",text
     return "todo",text

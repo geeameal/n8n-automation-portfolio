@@ -6,12 +6,13 @@ Practical self-hosted automation inspired by real work in GIS, development-proje
 
 ## Personal AI Agent System (feature preview)
 
-The [Personal Agent Desk](agents/) adds a private mobile-friendly secretary, an approved PyQGIS technical description tool, and a Career Agent for evidence-based opportunity screening and manual application tracking. It is independent from the existing enterprise-monitoring demonstration below.
+The [Personal Agent Desk](agents/) adds a private mobile-friendly secretary, an approved PyQGIS technical description tool, a Career Discovery Agent for evidence-based opportunity screening, and a separate Application Preparation Agent for verified draft packages and manual application tracking. It is independent from the existing enterprise-monitoring demonstration below.
 
 - **Install:** extract the [feature branch ZIP](https://github.com/geeameal/n8n-automation-portfolio/archive/refs/heads/feature/personal-ai-agents.zip), install QGIS if needed, double-click `Install-Agents.cmd`, and select the personal or office workspace. Existing `Install.cmd` also offers agent setup separately after n8n installation.
 - **Manage:** double-click `Manage.cmd` and choose **A** for the Agent Desk, or use the installed per-user manager. The old n8n menu remains available.
 - **Demo:** open the authenticated local dashboard, scan its synthetic catalog, fill the technical form and confirm the source data. No employer data or AI API is required.
 - **Career Agent:** private phone-ready live desk with six curated employer feeds, manual Facebook/portal notice intake, evidence-based matching, application drafts and tracking; original synthetic demo retained. [Career Agent guide](agents/CAREER.md). The private laptop can read explicitly approved public employer job-board APIs, repeat daily/weekly searches, or process manually supplied postings. Nothing is submitted automatically.
+- **Application Preparation Agent:** creates reviewable CV/letter DOCX and PDF drafts, an email, attachment checklist and ZIP using only verified candidate facts. Explicit review before recording manual submission. [Preparation guide](agents/APPLICATION.md).
 - **Validation:** tested using real QGIS on Linux, synthetic geometry, and Career Agent HTTP coordination with a private scheduler tick. Windows deployment, actual live provider connectivity, private-site browser QA, n8n scheduling and Tailscale still need acceptance testing. Do not use this preview as a certified survey.
 
 See [architecture, setup, security, outputs and test checklist](agents/README.md).

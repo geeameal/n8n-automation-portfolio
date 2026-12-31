@@ -1,6 +1,6 @@
 # Personal Agent Desk — initial feature preview
 
-Private local automation for Jay Amiel Ajoc's portfolio. Three agents are now implemented: **Master Secretary**, **Technical Description Generator**, and **Career Agent**. No employer data or live secrets are included. This is an engineering-support prototype, not a certified survey product.
+Private local automation for Jay Amiel Ajoc's portfolio. Four agents are now implemented: **Master Secretary**, **Technical Description Generator**, **Career Discovery Agent**, and **Application Preparation Agent**. No employer data or live secrets are included. This is an engineering-support prototype, not a certified survey product.
 
 ## Architecture
 
@@ -16,13 +16,17 @@ flowchart TD
     Q --> J[Career screening worker]
     J --> P[Approved public boards / manual listings / synthetic fixture]
     J --> D
+    Q --> AP[Application preparation worker]
+    AP --> AD[Draft DOCX, PDF, email, checklist, ZIP]
+    AD --> D
+    D --> RV[Human review and manual submission record]
     C[Authorized local folders] --> W
     W --> A[CSV, PDFs, QGZ, GPKG, validation, ZIP]
     A --> D
     Q -. Opt-in generic status only .-> E[Telegram / SMTP]
 ```
 
-The coordinator starts one worker at a time per workspace, checks due tasks and deadlines, and prioritizes high/normal/low. A chat command creates an **awaiting input** draft, not an executable command. The deterministic router works without AI; optional local Ollama can classify a command into a known draft type only. It cannot select coordinates, read files, or execute shell commands. The registry accepts only validated typed parameters and fixed tool IDs. n8n can drive the queue using the included workflow; an embedded scheduler is the default offline fallback. Task states, progress logs, recurring reminders, manual to-dos, and notices persist locally. Interrupted running jobs are marked failed, not silently replayed. Retry requires explicit reconfirmation for technical and career jobs. The Career Agent keeps its profile, source evidence, application stages and reminders in the same private workspace. See [Career Agent](CAREER.md) for its data contract and live and synthetic phone-ready desks, recurring public-board search and manual Facebook notice intake.
+The coordinator starts one worker at a time per workspace, checks due tasks and deadlines, and prioritizes high/normal/low. A chat command creates an **awaiting input** draft, not an executable command. The deterministic router works without AI; optional local Ollama can classify a command into a known draft type only. It cannot select coordinates, read files, or execute shell commands. The registry accepts only validated typed parameters and fixed tool IDs. n8n can drive the queue using the included workflow; an embedded scheduler is the default offline fallback. Task states, progress logs, recurring reminders, manual to-dos, and notices persist locally. Interrupted running jobs are marked failed, not silently replayed. Retry requires explicit reconfirmation for technical, career and preparation jobs. The Career Agent keeps its profile, source evidence, application stages and reminders in the same private workspace. See [Career Agent](CAREER.md) for its data contract and live and synthetic phone-ready desks, recurring public-board search and manual Facebook notice intake. See [Application Preparation](APPLICATION.md) for independent, verified CV/letter packages and a versioned approval gate; no application is sent.
 
 ## Windows setup — not yet deployed on the Lenovo
 

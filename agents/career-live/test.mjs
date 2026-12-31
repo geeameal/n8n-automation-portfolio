@@ -53,3 +53,19 @@ test('worker rejects unauthorized IDs and writes, truthful all-failed response',
  assert.equal(r.status,503);assert.equal((await r.json()).jobs.length,0);
  const home=await handler(req('/'));assert.equal(home.status,200);assert.match(await home.text(),/Career Agent/);
 });
+
+test('application package: only verified skills, document container and Unicode fallback', async()=>{
+ const {prepare,packageFiles}=await import('./application.mjs');
+ const c={name:'Demo Example',contact:'demo@example.invalid',skills:['GIS','Python'],experience:['Produced GIS maps'],education:['Example university'],projects:['Python synthetic script']};
+ const j={title:'GIS Analyst',company:'Synthetic',requirements:['GIS','Python','ArcGIS'],attachments:['Proof of qualification'],url:'https://example.invalid/job'};
+ assert.throws(()=>prepare(c,j),/Confirm/);
+ const r=prepare(c,j,{confirmed:true,synthetic:true}),pkg=packageFiles(r);
+ assert.deepEqual(r.matched,['GIS','Python']);assert.deepEqual(r.gaps,['ArcGIS']);
+ assert.doesNotMatch(r.cv.map(x=>x[0]).join(' '),/ArcGIS/);
+ assert.ok(r.email.startsWith('SYNTHETIC'));assert.ok(pkg.files['tailored-cv.pdf'] instanceof Uint8Array);
+ assert.equal(new DataView(pkg.archive.buffer).getUint32(0,true),0x04034b50);
+ const u=packageFiles(prepare({...c,name:'Demo 中文 & <Test>'},j,{confirmed:true}));
+ assert.equal(u.warnings.length,2);assert.match(u.files['cv-print.html'],/中文 &amp; &lt;Test&gt;/);
+ assert.ok(u.files['tailored-cv.docx']);assert.equal(u.files['tailored-cv.pdf'],undefined);
+ assert.throws(()=>prepare(c,{...j,recipient:'abc@example.invalid\ncc:bad'},{confirmed:true}));
+});

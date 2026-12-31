@@ -18,6 +18,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS deadline_notices(task_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS career_applications(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,job TEXT NOT NULL,status TEXT NOT NULL,notes TEXT NOT NULL,updated TEXT NOT NULL,synthetic INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS career_history(id INTEGER PRIMARY KEY,application_id TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS application_reviews(task_id TEXT PRIMARY KEY,digest TEXT NOT NULL,approved TEXT NOT NULL,submitted TEXT,submission_note TEXT);
             CREATE TABLE IF NOT EXISTS career_seen(job_id TEXT PRIMARY KEY,first_seen TEXT NOT NULL,last_seen TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS career_reminders(application_id TEXT NOT NULL,due TEXT NOT NULL,task_id TEXT NOT NULL,UNIQUE(application_id,due));
             """)
@@ -56,7 +57,7 @@ class Store:
         due=utc_time(due) or now(); deadline=utc_time(deadline)
         if repeat_seconds in (None,0): repeat_seconds=None
         elif not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000: raise ValueError("Recurrence must be 60 seconds to one year")
-        if draft and tool not in ("technical_description","career_search","reminder","todo"): raise ValueError("Tool cannot be drafted")
+        if draft and tool not in ("technical_description","career_search","application_prepare","reminder","todo"): raise ValueError("Tool cannot be drafted")
         p,ds=({}, {}) if draft else validate(tool,params or {},self.catalog())
         if repeat_seconds and not (tool=="reminder" or (tool=="career_search" and not draft and p.get("mode")=="boards" and repeat_seconds>=86400)):
             raise ValueError("Repeated career search requires approved live boards and at least 24 hours")
@@ -119,7 +120,7 @@ class Store:
         old=self.get(id)
         if not old or old["status"]!="failed": raise ValueError("Only failed tasks may be retried")
         # Re-confirm technical inputs; cannot silently use stale dataset snapshots.
-        return self.create(old["tool"],old["title"],old["params"],old["priority"],old["deadline"],draft=old["tool"] in ("technical_description","career_search"),parent_id=id)
+        return self.create(old["tool"],old["title"],old["params"],old["priority"],old["deadline"],draft=old["tool"] in ("technical_description","career_search","application_prepare"),parent_id=id)
 
     def career_applications(self):
         with self.connect() as c:
@@ -173,3 +174,30 @@ class Store:
                 if not exists:fresh.append(id)
                 c.execute("INSERT INTO career_seen VALUES (?,?,?) ON CONFLICT(job_id) DO UPDATE SET last_seen=excluded.last_seen",(id,stamp,stamp))
         return fresh
+
+    def application_review(self,id):
+        with self.connect() as c:
+            row=c.execute("SELECT * FROM application_reviews WHERE task_id=?",(id,)).fetchone()
+            return dict(row) if row else None
+
+    def approve_application(self,id,digest):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT tool,status FROM tasks WHERE id=?",(id,)).fetchone()
+            if not row or row["tool"]!="application_prepare" or row["status"]!="completed":raise ValueError("Select a completed preparation task")
+            old=c.execute("SELECT * FROM application_reviews WHERE task_id=?",(id,)).fetchone()
+            if old and old["submitted"]:raise ValueError("Already recorded as manually submitted; prepare a new version")
+            c.execute("INSERT INTO application_reviews VALUES (?,?,?,NULL,NULL) ON CONFLICT(task_id) DO UPDATE SET digest=excluded.digest,approved=excluded.approved",(id,digest,now()))
+        self.log(id,"User approved exact draft package version; no submission performed")
+        return self.application_review(id)
+
+    def record_application_submission(self,id,digest,note):
+        note=clean_text(note,"Manual submission reference / note",500)
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM application_reviews WHERE task_id=?",(id,)).fetchone()
+            if not row or row["digest"]!=digest:raise ValueError("Review and approve the current package version first")
+            if row["submitted"]:raise ValueError("Submission already recorded")
+            c.execute("UPDATE application_reviews SET submitted=?,submission_note=? WHERE task_id=?",(now(),note,id))
+        self.log(id,"User recorded actual manual submission; the tool did not send it")
+        return self.application_review(id)

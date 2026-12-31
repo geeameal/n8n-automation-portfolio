@@ -5,6 +5,7 @@ from email.message import EmailMessage
 from .store import Store
 from .registry import TOOLS
 from .career import OUTPUTS as CAREER_OUTPUTS
+from .application import OUTPUTS as APPLICATION_OUTPUTS, REQUIRED as APPLICATION_REQUIRED, digest as application_digest
 ALLOWED_OUTPUTS={"validation.json","technical-description.csv","technical-description.pdf","map-sheets.pdf","technical-description.qgz","layers.gpkg","project-bundle.zip"}
 class Coordinator:
     def __init__(self,root,roots,embedded_scheduler=True):
@@ -56,6 +57,11 @@ class Coordinator:
                 output=parent/id
                 self.run_qgis(row,{"roots":self.roots,"params":row["params"],"datasets":row["datasets"]},"technical_description",output)
                 if not all((output/f).is_file() for f in ALLOWED_OUTPUTS):raise RuntimeError("Incomplete artifact set")
+            elif tool=="application_prepare":
+                from .application import run
+                output=self.root/"outputs"/"applications"/id
+                run(row["params"],output,lambda msg:self.store.log(id,msg))
+                if not all((output/f).is_file() for f in APPLICATION_REQUIRED):raise RuntimeError("Incomplete draft application package")
             elif tool=="career_search":
                 from .career import run
                 output=self.root/"outputs"/"career"/id
@@ -102,11 +108,16 @@ class Coordinator:
         if not r or r["status"]!="completed" or not r["output_dir"]:return []
         path=(self.root/r["output_dir"]).resolve()
         if not path.is_relative_to((self.root/"outputs").resolve()):return []
-        return sorted(f for f in (CAREER_OUTPUTS if r["tool"]=="career_search" else ALLOWED_OUTPUTS if r["tool"]=="technical_description" else set()) if (path/f).is_file() and not (path/f).is_symlink())
+        return sorted(f for f in (CAREER_OUTPUTS if r["tool"]=="career_search" else APPLICATION_OUTPUTS if r["tool"]=="application_prepare" else ALLOWED_OUTPUTS if r["tool"]=="technical_description" else set()) if (path/f).is_file() and not (path/f).is_symlink())
     def career_report(self,id):
         r=self.store.get(id)
         if not r or r["tool"]!="career_search":raise ValueError("Career task not found")
         return json.loads(self.file(id,"career-results.json").read_text(encoding="utf-8"))
+    def application_report(self,id):
+        r=self.store.get(id)
+        if not r or r["tool"]!="application_prepare":raise ValueError("Preparation task not found")
+        report=json.loads(self.file(id,"application-preview.json").read_text(encoding="utf-8"))
+        return {**report,"digest":application_digest(self.file(id,"application-package.zip")),"review":self.store.application_review(id)}
     def file(self,id,name):
         if name not in self.outputs(id):raise ValueError("Output not available")
         path=(self.root/self.store.get(id)["output_dir"]/name).resolve()
