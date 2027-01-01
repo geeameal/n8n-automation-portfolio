@@ -41,18 +41,21 @@ def prepare(params):
     c,j=data["candidate"],data["notice"]
     matched=[s for s in c["skills"] if any(norm(s)==norm(r) for r in j["requirements"])]
     gaps=[r for r in j["requirements"] if not any(norm(s)==norm(r) for s in c["skills"])]
-    # Preserve supplied experience/education chronology; reorder projects and other facts by overlap.
+    # Preserve supplied experience/education chronology; prioritize matched duties within each role and projects by overlap.
     order=lambda entries:sorted(entries,key=lambda f:-sum(contains(f,s) for s in matched))
     skills=matched+[s for s in c["skills"] if s not in matched]
     def paragraphs(title,body):return [(title,"heading")]+[(x,"item") for x in body] if body else []
+    def role_parts(entry):
+        parts=[s.strip() for s in entry.split(";")]
+        return parts if len(parts)>1 and (" — " in parts[0] or " – " in parts[0]) and all(parts) else None
     def experience_section(entries):
         if not entries:return []
         result=[("Professional experience","heading")]
         for entry in entries:
-            parts=[s.strip() for s in entry.split(";")]
-            if len(parts)>1 and (" — " in parts[0] or " – " in parts[0]) and all(parts):
+            parts=role_parts(entry)
+            if parts:
                 result.append((parts[0],"role"))
-                result.extend((part,"bullet") for part in parts[1:])
+                result.extend((part,"bullet") for part in order(parts[1:]))
             else:result.append((entry,"item"))
         return result
     cv=[(c["name"],"title")]
@@ -69,7 +72,8 @@ def prepare(params):
         if re.match(r"^I\s+",t,re.I):return ("I also "+t[2:] if also else t)+"."
         if verb.match(t):return ("I also " if also else "I ")+t[0].lower()+t[1:]+"."
         return None
-    evidence=[f for f in order(c["projects"]+c["facts"]+c["experience"]) if any(contains(f,s) for s in matched)]
+    duties=[part for entry in c["experience"] for part in (role_parts(entry)[1:] if role_parts(entry) else [entry])]
+    evidence=[f for f in order(c["projects"]+c["facts"]+duties) if any(contains(f,s) for s in matched)]
     first=next((f for f in evidence if sentence(f)),None)
     second=next((f for f in evidence if f!=first and sentence(f,True)),None)
     skill_list=", ".join(matched[:-1])+", and "+matched[-1] if len(matched)>2 else " and ".join(matched)

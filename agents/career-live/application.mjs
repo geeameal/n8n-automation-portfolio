@@ -7,12 +7,37 @@ const has=(t,s)=>(' '+normalize(t)+' ').includes(' '+normalize(s)+' ');
 const line=(v,n)=>{if(typeof v!=='string'||v.length>n||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v))throw Error('Invalid or oversized text');return v.trim()};
 const arr=(v,n=30,max=500)=>{if(!Array.isArray(v)||v.length>n)throw Error('Too many entries');return [...new Set(v.map(x=>line(x,max)).filter(Boolean))]};
 export const fields=['experience','education','credentials','projects','facts'];
-export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
- if(!confirmed)throw Error('Confirm candidate facts and selected opportunity');
+export function validateCandidate(candidate){
+ if(!candidate||typeof candidate!=='object'||Array.isArray(candidate))throw Error('Invalid master CV record');
  const c={name:line(candidate.name,120),contact:line(candidate.contact||'',250),skills:arr(candidate.skills,80,120),headline:line(candidate.headline||'',160),summary:line(candidate.summary||'',800)};
  if(!c.name||!c.skills.length)throw Error('Name and verified skills are required');
  for(const k of fields)c[k]=arr(candidate[k]||[]);
  if(!fields.some(k=>c[k].length))throw Error('Provide verified evidence or experience');
+ return c;
+}
+export function importMasterRecord(value){
+ const data=typeof value==='string'?JSON.parse(value):value;
+ if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid master CV file');
+ if(data.synthetic===true||data.candidate?.synthetic===true)throw Error('Synthetic examples cannot be imported as your master CV');
+ return validateCandidate(data.candidate||data);
+}
+const roleParts=entry=>{
+ const parts=entry.split(';').map(x=>x.trim());
+ return parts.length>1&&(/ [—–] /.test(parts[0]))&&parts.every(Boolean)?parts:null;
+};
+export function focusCandidate(candidate,requirements){
+ const c=validateCandidate(candidate),req=arr(requirements||[],80,180);
+ const matched=c.skills.filter(s=>req.some(r=>normalize(r)===normalize(s)));
+ const gaps=req.filter(r=>!c.skills.some(s=>normalize(r)===normalize(s)));
+ const relevance=x=>matched.filter(k=>has(x,k)).length,order=a=>[...a].sort((a,b)=>relevance(b)-relevance(a));
+ const experience=c.experience.map(entry=>{const parts=roleParts(entry);return parts?[parts[0],...order(parts.slice(1))].join('; '):entry});
+ const evidence=order([...c.projects,...c.facts,...c.experience.flatMap(e=>roleParts(e)?.slice(1)||[e])]).filter(x=>relevance(x)>0);
+ // Reorder verified content only; role dates and original master record remain unchanged.
+ return {candidate:{...c,skills:[...matched,...c.skills.filter(s=>!matched.includes(s))],experience,projects:order(c.projects),facts:order(c.facts)},matched,gaps,evidence};
+}
+export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
+ if(!confirmed)throw Error('Confirm candidate facts and selected opportunity');
+ const c=validateCandidate(candidate);
  const j={title:line(notice.title,180),company:line(notice.company,180),url:line(notice.url||'',500),deadline:line(notice.deadline||'',10),
   requirements:arr(notice.requirements||[],80,180),attachments:arr(notice.attachments||[],40,180),recipient:line(notice.recipient||'',254)};
  if([j.title,j.company,j.recipient].some(x=>/[\r\n]/.test(x)))throw Error('Position, employer and recipient must be single-line values');
@@ -21,23 +46,22 @@ export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
  if(j.deadline){const d=new Date(j.deadline+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(j.deadline)||!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==j.deadline)throw Error('Invalid supplied deadline');const today=new Date(),local=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');if(j.deadline<local)throw Error('Supplied deadline has elapsed')}
  if(j.recipient&&!/^[^\s@<>;,]+@[^\s@<>;,]+\.[^\s@<>;,]+$/.test(j.recipient))throw Error('Enter one verified email or leave blank');
  if(synthetic)j.recipient='';
- const matched=c.skills.filter(s=>j.requirements.some(r=>normalize(r)===normalize(s))),gaps=j.requirements.filter(r=>!c.skills.some(s=>normalize(r)===normalize(s)));
- const relevance=x=>matched.filter(k=>has(x,k)).length,order=a=>[...a].sort((a,b)=>relevance(b)-relevance(a));
+ const {candidate:focused,matched,gaps,evidence}=focusCandidate(c,j.requirements);
  const section=(title,items)=>items.length?[[title,'heading'],...items.map(x=>[x,'item'])]:[];
  const experienceSection=entries=>{
   if(!entries.length)return [];
   const result=[['Professional experience','heading']];
   for(const entry of entries){
-   const parts=entry.split(';').map(x=>x.trim());
-   if(parts.length>1&&(/ [—–] /.test(parts[0]))&&parts.every(Boolean))result.push([parts[0],'role'],...parts.slice(1).map(x=>[x,'bullet']));
+   const parts=roleParts(entry);
+   if(parts)result.push([parts[0],'role'],...parts.slice(1).map(x=>[x,'bullet']));
    else result.push([entry,'item']);
   }
   return result;
  };
  const cv=[[c.name,'title'],...(c.headline?[[c.headline,'headline']]:[]),...(c.contact?[[c.contact,'contact']]:[])];
  if(c.summary)cv.push(['Professional summary','heading'],[c.summary,'summary']);
- cv.push(...experienceSection(c.experience),...section('Technical skills',[[...matched,...c.skills.filter(s=>!matched.includes(s))].join(', ')]));
- for(const [k,label] of [['education','Education'],['credentials','Professional credentials'],['projects','Selected projects'],['facts','Additional experience']])cv.push(...section(label,k==='projects'||k==='facts'?order(c[k]):c[k]));
+ cv.push(...experienceSection(focused.experience),...section('Technical skills',[focused.skills.join(', ')]));
+ for(const [k,label] of [['education','Education'],['credentials','Professional credentials'],['projects','Selected projects'],['facts','Additional experience']])cv.push(...section(label,focused[k]));
  // Only convert confirmed action-led facts into first-person sentences, without adding claims.
  const toSentence=(fact,also=false)=>{
    const t=fact.trim().replace(/[.!?]+$/,'');
@@ -46,7 +70,6 @@ export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
    if(verb.test(t))return (also?'I also ':'I ')+t[0].toLowerCase()+t.slice(1)+'.';
    return null;
  };
- const evidence=order([...c.projects,...c.facts,...c.experience]).filter(x=>relevance(x)>0);
  const first=evidence.find(x=>toSentence(x)),second=evidence.find(x=>x!==first&&toSentence(x,true));
  const skillList=matched.length>2?matched.slice(0,-1).join(', ')+', and '+matched.at(-1):matched.join(' and ');
  const opening='I am applying for the '+j.title+' position at '+j.company+'.'+(skillList?' My skills in '+skillList+' align with the requirements of the role.':'');
@@ -57,7 +80,7 @@ export function prepare(candidate,notice,{synthetic=false,confirmed=false}={}){
  if(synthetic){cv.unshift(['SYNTHETIC EXAMPLE — NOT FOR SUBMISSION','notice']);letter.unshift(['SYNTHETIC EXAMPLE — NOT FOR SUBMISSION','notice'])}
  const checklist=['DRAFT PACKAGE — REVIEW BEFORE SUBMISSION','Position: '+j.title+' — '+j.company,'Original posting: '+(j.url||'Synthetic fixture'),'Deadline: '+(j.deadline||'Not stated; verify'),'Matched keywords: '+(matched.join(', ')||'None'),'Unverified requirements: '+(gaps.join(', ')||'None detected; verify all requirements'),'Confirm work hours/timezone, compensation, location, rights and actual availability. Remote does not mean flexible.','Verify source and recipient. Do not pay application fees.','Required attachments (not attached or verified by this tool):',...j.attachments.map(a=>'[ ] '+a),'[ ] Review CV and letter facts and chronology','[ ] Select actual credentials separately','[ ] Confirm recipient/portal, submit manually','[ ] Record submission only after it occurs'];
  const email=(synthetic?'SYNTHETIC EXAMPLE — NOT FOR SUBMISSION\n':'')+'TO: '+(j.recipient||'[Verify recipient or use original portal]')+'\nSUBJECT: Application — '+j.title+'\n\nDear Hiring Team,\n\nI would like to apply for the '+j.title+' position at '+j.company+'. Please find my application materials for your review.\n\nThank you for your consideration.\n\nRegards,\n'+c.name+'\n\n[DRAFT: Verify files and recipient before sending.]';
- return {synthetic,notice:j,matched,gaps,cv,letter,checklist,email};
+ return {synthetic,notice:j,matched,gaps,evidence,cv,letter,checklist,email};
 }
 // Standard ZIP with valid DOS dates. Reuse compressed entries from a genuine
 // Word template; generate the new document.xml as a valid raw DEFLATE stream.

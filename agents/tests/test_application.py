@@ -54,6 +54,24 @@ class ApplicationTests(unittest.TestCase):
                 self.assertTrue((out/(stem+".pdf")).read_bytes().startswith(b"%PDF-1.4"))
             self.assertEqual(len(digest(out/"application-package.zip")),64)
 
+    def test_targeted_duties_keep_master_and_job_history(self):
+        from personal_agents.application import prepare
+        source=fixture()
+        source["candidate"]["experience"]=[
+            "Analyst — Test Studio (2020–2023); Prepared printed reports.; Developed Python scripts.",
+            "Clerk — Test Workshop (2018–2020); Maintained records."
+        ]
+        source["notice"]["url"]="https://example.invalid/job"
+        source["notice"]["requirements"]=["Python","Unverified skill"]
+        original=json.dumps(source)
+        r=prepare({"mode":"manual","confirmed":True,**source})
+        cv=r["cv"]
+        self.assertLess(cv.index(("Developed Python scripts.","bullet")),cv.index(("Prepared printed reports.","bullet")))
+        self.assertLess(cv.index(("Analyst — Test Studio (2020–2023)","role")),cv.index(("Clerk — Test Workshop (2018–2020)","role")))
+        self.assertEqual(json.dumps(source),original)
+        self.assertEqual(r["gaps"],["Unverified skill"])
+        self.assertNotIn("Unverified skill"," ".join(t for t,k in cv))
+
     def test_unicode_fallback_and_escaping(self):
         with tempfile.TemporaryDirectory() as t:
             p={"mode":"manual","confirmed":True,**fixture()};p["candidate"]["name"]="Test 中文 & <Example>";p["notice"]["url"]="https://example.invalid/jobs"

@@ -104,3 +104,77 @@ test('full CV uses verified summary, structured employment and legacy plain entr
  assert.ok(old.cv.some(([t,k])=>t==='A verified fact; more context'&&k==='item'));
  assert.ok(!old.cv.some(([t,k])=>k==='summary'||k==='headline'));
 });
+
+test('master CV import, job-specific priority and no fabricated qualifications',async()=>{
+ const {focusCandidate,importMasterRecord,prepare}=await import('./application.mjs');
+ const f=JSON.parse(readFileSync(join(here,'../personal_agents/application-fixture.json')));
+ const c=importMasterRecord(JSON.stringify({format:'career-agent-master-cv',version:1,candidate:f.candidate}));
+ const snapshot=JSON.stringify(c);
+ const a=focusCandidate(c,['SQL','QGIS','UNVERIFIED SKILL']);
+ const b=focusCandidate(c,['Python','GIS']);
+ assert.deepEqual(a.gaps,['UNVERIFIED SKILL']);
+ assert.ok(a.candidate.skills.slice(0,2).includes('SQL'));
+ assert.equal(a.candidate.experience[0].split(';')[0],c.experience[0].split(';')[0]);
+ assert.equal(JSON.stringify(c),snapshot);
+ assert.notDeepEqual(a.candidate.skills,b.candidate.skills);
+ assert.deepEqual(a.candidate.education,c.education);
+ assert.throws(()=>importMasterRecord({synthetic:true,candidate:c}),/Synthetic/);
+ assert.throws(()=>importMasterRecord({candidate:{name:'Missing'}}),/entries|skills|Invalid/i);
+ const r=prepare(c,{...f.notice,url:'https://example.invalid/job',requirements:['SQL','UNVERIFIED SKILL']},{confirmed:true});
+ assert.equal(r.synthetic,false);
+ assert.doesNotMatch(r.cv.map(x=>x[0]).join(' '),/UNVERIFIED SKILL/);
+ assert.match(r.checklist.join(' '),/UNVERIFIED SKILL/);
+});
+
+test('browser event simulation: import once, select two jobs, review, keep demo separate',async()=>{
+ const vm=await import('node:vm');
+ const app=await import('./application.mjs'),core=await import('./core.mjs');
+ const dataSource=await (await handler(req('/data.mjs'))).text();
+ const data=vm.runInNewContext(dataSource.replaceAll('export const ','const ')+'\n({DOCX_TEMPLATE,SOURCES,LEADS,FIXTURE,APPLICATION_FIXTURE})');
+ const html=await (await handler(req('/'))).text();
+ const ids=[...html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)];
+ assert.equal(new Set(ids.map(m=>m[1])).size,ids.length,'duplicate HTML ids');
+ class Element {
+  constructor(tag,classes=''){this.tag=tag;this.value='';this.checked=false;this.children=[];this.textContent='';this.disabled=false;this.dataset={};this.events={};const keys=new Set(classes.split(/\s+/).filter(Boolean));this.classList={add:x=>keys.add(x),remove:x=>keys.delete(x),contains:x=>keys.has(x),toggle:(x,v)=>v?keys.add(x):keys.delete(x)}}
+  append(...xs){this.children.push(...xs)} replaceChildren(...xs){this.children=xs} addEventListener(name,fn){this.events[name]=fn} scrollIntoView(){} querySelectorAll(){return []}
+ }
+ const elements=new Map(ids.map(m=>[m[1],new Element(m[0].match(/^<(\w+)/)?.[1],m[0].match(/\bclass="([^"]+)"/)?.[1]||'')]));
+ const byId=id=>{assert.ok(elements.has(id),'Missing DOM id '+id);return elements.get(id)};
+ const storage=new Map(),localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ const document={getElementById:byId,querySelectorAll:()=>[],createElement:t=>new Element(t)};
+ const bindings={...app,...core,...data,prepareApplication:app.prepare,preparedFields:app.fields,document,window:{scrollTo(){}},localStorage,setTimeout:()=>0,clearTimeout:()=>{},crypto:globalThis.crypto,Uint8Array,confirm:()=>true,fetch:()=>{throw Error('No network expected')}};
+ const source=readFileSync(join(here,'app.mjs'),'utf8').replace(/^import .*?;\n/gm,'');
+ const api=vm.runInNewContext(source+'\n({openPreparation,runSample})',bindings);
+ const key='career-agent-v2:preparation-candidate';
+ const candidate={...data.APPLICATION_FIXTURE.candidate,name:'Verified Test Candidate'};
+ byId('prepImport').files=[{size:1000,text:async()=>JSON.stringify({candidate})}];
+ await byId('prepImport').onchange();
+ assert.equal(byId('prepName').value,candidate.name);
+ assert.equal(storage.has(key),false,'import not silently saved');
+ byId('prepMasterConfirm').checked=true;byId('prepSave').onclick();
+ assert.equal(JSON.parse(storage.get(key)).name,candidate.name);
+ const j1=makeJob({title:'GIS Analyst',company:'Employer A',url:'https://example.invalid/a',skills:['QGIS','ArcGIS']});
+ const j2=makeJob({title:'Automation Engineer',company:'Employer B',url:'https://example.invalid/b',skills:['Python']});
+ api.openPreparation(j1);
+ assert.equal(byId('prepTitle').value,j1.title);
+ assert.equal(byId('prepName').value,candidate.name);
+ assert.equal(byId('prepMasterDetails').open,false);
+ assert.equal(byId('prepResult').classList.contains('hidden'),false);
+ assert.match(byId('prepGaps').textContent,/ArcGIS/);
+ assert.match(byId('prepSummary').textContent,/Employer A/);
+ byId('prepApproval').checked=true;await byId('prepApprove').onclick();
+ assert.equal(storage.has('career-agent-v2:preparation-reviews'),false,'must confirm actual posting first');
+ api.openPreparation(j2);
+ assert.equal(byId('prepCompany').value,'Employer B');
+ assert.match(byId('prepSummary').textContent,/Employer B/);
+ assert.match(byId('prepMatched').textContent,/Python/);
+ assert.equal(JSON.parse(storage.get(key)).name,candidate.name);
+ api.runSample(null);
+ assert.equal(byId('prepSave').disabled,true);
+ assert.equal(byId('prepName').value,data.APPLICATION_FIXTURE.candidate.name);
+ assert.match(byId('prepSummary').textContent,/SYNTHETIC/);
+ byId('prepRestore').onclick();
+ assert.equal(byId('prepName').value,candidate.name);
+ assert.equal(byId('prepSave').disabled,false);
+ assert.equal(JSON.parse(storage.get(key)).name,candidate.name);
+});
