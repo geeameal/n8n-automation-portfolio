@@ -1,0 +1,19 @@
+{
+  "boards": [
+    {"provider":"greenhouse","slug":"woolpert","company":"Woolpert","focus":"GIS, surveying, engineering","url":"https://job-boards.greenhouse.io/woolpert"},
+    {"provider":"greenhouse","slug":"planetlabs","company":"Planet","focus":"Remote sensing, geospatial technology","url":"https://job-boards.greenhouse.io/planetlabs"},
+    {"provider":"greenhouse","slug":"perform-careers","company":"Total Performance Consulting","focus":"Philippines, Python and automation","url":"https://job-boards.greenhouse.io/perform-careers"},
+    {"provider":"greenhouse","slug":"eucalyptus","company":"Eucalyptus","focus":"Philippines and Australia, systems automation","url":"https://job-boards.greenhouse.io/eucalyptus"},
+    {"provider":"greenhouse","slug":"koboldmetals","company":"KoBold Metals","focus":"Geospatial data and software, Australia","url":"https://job-boards.greenhouse.io/koboldmetals"},
+    {"provider":"greenhouse","slug":"lightningai","company":"Lightning AI","focus":"Philippines and APAC, AI platform engineering","url":"https://job-boards.greenhouse.io/lightningai"}
+  ],
+  "portals": [
+    {"name":"ADB careers","url":"https://www.adb.org/work-with-us/careers/current-opportunities","focus":"Development jobs"},
+    {"name":"ADB consulting opportunities","url":"https://www.adb.org/business/operational-procurement/consulting","focus":"Individual consultants"},
+    {"name":"World Bank careers","url":"https://www.worldbank.org/en/about/careers","focus":"Development, GIS and infrastructure"},
+    {"name":"UNDP jobs","url":"https://www.undp.org/careers","focus":"Development and environment"},
+    {"name":"CSC Job Portal","url":"https://csc.gov.ph/career/","focus":"Philippine government"},
+    {"name":"SEEK Australia","url":"https://www.seek.com.au/","focus":"Australian employers"},
+    {"name":"Facebook jobs search","url":"https://www.facebook.com/search/posts/","focus":"Public or authorized posts; sign in and search manually"}
+  ]
+}

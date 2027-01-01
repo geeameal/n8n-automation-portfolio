@@ -1,0 +1,18 @@
+{
+  "profile": {
+    "name": "Demo Candidate",
+    "skills": ["QGIS","GIS","Python","spatial analysis","Google Earth Engine","KoboToolbox","project monitoring","electronics","n8n","API","WebGIS"],
+    "facts": ["Built a synthetic QGIS workflow to generate map sheets and technical description tables.","Created a synthetic monitoring workflow that checks data quality and compares targets against actual results."],
+    "roles": ["GIS","geospatial","automation","electronics"],
+    "regions": ["Australia","Philippines","Remote"]
+  },
+  "jobs": [
+    {"title":"GIS Analyst","company":"Synthetic Mapping Studio","location":"Brisbane, Australia","skills":["GIS","QGIS","Python","spatial analysis"],"description":"Visa sponsorship is available. Experience with GIS, QGIS and Python is requested.","days_until_deadline":14},
+    {"title":"Geospatial Specialist","company":"Synthetic Infrastructure Lab","location":"Perth, Australia","skills":["GIS","ArcGIS","Python","spatial analysis"],"description":"Visa sponsorship may be considered on a case-by-case basis. ArcGIS experience preferred.","days_until_deadline":9},
+    {"title":"Workflow Automation Engineer","company":"Synthetic Automation Works","location":"Remote","skills":["n8n","API","Python","SQL"],"description":"Automate client workflows using n8n and Python. No visa information is stated.","days_until_deadline":21},
+    {"title":"Electronics Engineer","company":"Synthetic Devices Cooperative","location":"Manila, Philippines","skills":["electronics","IoT","robotics"],"description":"Requires electronics design skills. Work authorization must be verified."},
+    {"title":"GIS Technician","company":"Synthetic Civil Design","location":"Sydney, Australia","skills":["GIS","QGIS","AutoCAD"],"description":"Visa sponsorship is not available. Must have unrestricted Australian work rights.","days_until_deadline":6},
+    {"title":"GIS Officer","company":"Synthetic Environmental Services","location":"Australia","skills":["GIS","Python","QGIS"],"description":"Visa sponsorship is available.","days_until_deadline":-2},
+    {"title":"Financial Controller","company":"Synthetic Accounting Hub","location":"Australia","skills":["financial analysis","Excel"],"description":"Finance and accounting role.","days_until_deadline":19}
+  ]
+}

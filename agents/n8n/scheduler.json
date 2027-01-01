@@ -1,0 +1,12 @@
+{
+  "name": "Personal Agent Desk - private scheduler",
+  "active": false,
+  "nodes": [
+    {"parameters":{},"id":"bb01","name":"Test manually","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0]},
+    {"parameters":{"rule":{"interval":[{"field":"minutes","minutesInterval":1}]}},"id":"bb02","name":"Every minute","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[0,180]},
+    {"parameters":{"method":"POST","url":"http://127.0.0.1:8787/api/tick","authentication":"genericCredentialType","genericAuthType":"httpHeaderAuth","sendBody":true,"specifyBody":"json","jsonBody":"{}","options":{"timeout":5000}},"id":"bb03","name":"Wake approved local coordinator","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[260,80]}
+  ],
+  "connections":{"Test manually":{"main":[[{"node":"Wake approved local coordinator","type":"main","index":0}]]},"Every minute":{"main":[[{"node":"Wake approved local coordinator","type":"main","index":0}]]}},
+  "settings":{"executionOrder":"v1","timezone":"Asia/Manila"},
+  "pinData":{}
+}

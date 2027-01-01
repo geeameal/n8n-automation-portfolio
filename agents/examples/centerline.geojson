@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","name":"Synthetic centerline","crs":{"type":"name","properties":{"name":"EPSG:32651"}},"features":[{"type":"Feature","properties":{"name":"Synthetic line"},"geometry":{"type":"LineString","coordinates":[[500000,700005],[500100,700005]]}}]}
