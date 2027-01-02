@@ -28,6 +28,10 @@ python agents/career-demo/build_demo.py --output /tmp/career-demo --as-of 2026-1
 
 Open the static replay index.html via a local static server. Never publish a real candidate report.
 
+## Optional broader job-board discovery
+
+[JobSpy integration](JOBSPY.md) adds opt-in, bounded Philippines/Australia searches to the local Agent Desk, with separate Python dependencies and the existing manual review process. It does not affect the browser-only preview or existing employer feed mode.
+
 ## Use on the local Agent Desk
 
 1. Launch Personal Agent Desk and select your **personal** workspace. Do not copy office records to your personal data folder.

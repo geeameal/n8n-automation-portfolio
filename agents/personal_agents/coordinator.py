@@ -66,7 +66,7 @@ class Coordinator:
                 from .career import run
                 output=self.root/"outputs"/"career"/id
                 report=run(row["params"],output,lambda msg:self.store.log(id,msg))
-                if report["mode"]=="boards":
+                if report["mode"] in ("boards","jobspy"):
                     fresh=self.store.mark_career_seen([j["id"] for j in report["jobs"] if j["eligible_for_shortlist"]])
                     report["counts"]["new_matches"]=len(fresh)
                     for j in report["jobs"]:j["is_new_match"]=j["id"] in fresh
