@@ -30,6 +30,7 @@ def risk_flags(description,source="manual"):
     flags=[label for pattern,label in patterns if re.search(pattern,description,re.I)]
     if source.startswith("facebook"):flags.insert(0,"Facebook lead — cross-check an official employer posting before applying")
     if source=="manual":flags.insert(0,"User-supplied listing — check original employer source")
+    if source.startswith("jobspy:"):flags.insert(0,"Third-party search lead — confirm availability, salary and requirements on the employer site")
     return flags
 
 def text(v,label,n=180,optional=False):
@@ -91,7 +92,7 @@ def job(j,source="manual",skill_basis="user-entered requirements"):
         parsed=urlsplit(link)
         identity="real|"+parsed.scheme.lower()+"://"+parsed.netloc.lower()+parsed.path+("?"+parsed.query if parsed.query else "")
     return {"id":hashlib.sha256(identity.encode()).hexdigest()[:24],"source":source,"title":title,"company":company,
-            "location":location,"url":link,"description":desc,"skills":skills,"skill_basis":skill_basis,"deadline":closing,"verification":"synthetic" if source=="synthetic" else "unverified_social_lead" if source.startswith("facebook:") else "user_supplied" if source=="manual" else "public_board"}
+            "location":location,"url":link,"description":desc,"skills":skills,"skill_basis":skill_basis,"deadline":closing,"verification":"synthetic" if source=="synthetic" else "unverified_social_lead" if source.startswith("facebook:") else "user_supplied" if source=="manual" else "aggregator_lead" if source.startswith("jobspy:") else "public_board"}
 
 def boards(items):
     if not isinstance(items,list) or not 1<=len(items)<=MAX_BOARDS:raise ValueError("Select one to six approved public employer boards")
@@ -109,7 +110,7 @@ def validate_params(p):
     mode=p.get("mode")
     preference=p.get("sponsorship","prefer")
     if preference not in ("any","prefer","explicit_only"):raise ValueError("Unknown sponsorship preference")
-    if mode not in ("demo","manual","boards"):raise ValueError("Choose synthetic demo, manually supplied jobs, or approved employer boards")
+    if mode not in ("demo","manual","boards","jobspy"):raise ValueError("Choose synthetic demo, manual listings, approved employer boards, or optional JobSpy search")
     out={"mode":mode,"sponsorship":preference,"confirmed":True}
     if mode=="demo":
         # Always use the synthetic profile, never a supplied private profile.
@@ -120,6 +121,10 @@ def validate_params(p):
         if not isinstance(items,list) or not 1<=len(items)<=30:raise ValueError("Supply one to thirty manually reviewed jobs")
         # Preserve normalized identity on validation round trips.
         out["jobs"]=[job(j) for j in items]
+    elif mode=="jobspy":
+        from .jobspy_provider import validate_query
+        if p.get("authorize_jobspy") is not True:raise ValueError("Confirm authorized read-only JobSpy search and provider terms")
+        out["query"]=validate_query(p.get("query"));out["authorize_jobspy"]=True
     else:
         if p.get("authorize_boards") is not True:raise ValueError("Explicitly authorize these exact public boards for read-only retrieval")
         out["boards"]=boards(p.get("boards"));out["authorize_boards"]=True
@@ -256,10 +261,28 @@ def demo_data(as_of=None):
         items.append(job(r,"synthetic",skill_basis="synthetic example requirements"))
     return p,items
 
-def run(p,out,log=lambda message:None,retrieve=fetch_json,as_of=None):
+def run(p,out,log=lambda message:None,retrieve=fetch_json,as_of=None,retrieve_jobspy=None):
     p=validate_params(p);notes=[]
     if p["mode"]=="demo":candidate,jobs=demo_data(as_of);notes=[{"source":"synthetic","status":"ok","received":len(jobs),"processed":len(jobs)}]
     elif p["mode"]=="manual":candidate=p["profile"];jobs=p["jobs"];notes=[{"source":"manual","status":"user_supplied","received":len(jobs)}]
+    elif p["mode"]=="jobspy":
+        from .jobspy_provider import retrieve as default_jobspy
+        candidate=p["profile"];jobs=[];q=p["query"]
+        data=(retrieve_jobspy or default_jobspy)(q)
+        invalid=0;source="jobspy:"+q["site"]
+        for item in data["rows"][:q["limit"]]:
+            try:
+                if item.get("site")!=q["site"] or not item.get("url"):raise ValueError("Missing or mismatched listing source")
+                raw={k:item.get(k) for k in ("title","company","location","url","description")}
+                raw["skills"]=detected_skills((raw["description"] or "")+" "+(raw["title"] or ""))
+                j=job(raw,source=source,skill_basis="detected keywords; not verified requirements")
+                j["discovery"]={k:item.get(k) for k in ("posted","remote","employment_type","salary")}
+                jobs.append(j)
+            except (ValueError,TypeError,AttributeError,KeyError):invalid+=1
+        notes=[{"source":source,"status":"warning" if data.get("warnings") or invalid else "ok",
+                "received":data.get("received",len(data["rows"])),"processed":len(jobs),"invalid":invalid,
+                "note":"Search results are unverified leads; some board filters or descriptions may be unavailable. Posted date is not closing date."}]
+        log(f"JobSpy returned {len(jobs)} usable leads from {q['site']}. Review original listings.")
     else:
         candidate=p["profile"];jobs=[]
         for b in p["boards"]:

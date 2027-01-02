@@ -59,8 +59,8 @@ class Store:
         elif not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000: raise ValueError("Recurrence must be 60 seconds to one year")
         if draft and tool not in ("technical_description","career_search","application_prepare","reminder","todo"): raise ValueError("Tool cannot be drafted")
         p,ds=({}, {}) if draft else validate(tool,params or {},self.catalog())
-        if repeat_seconds and not (tool=="reminder" or (tool=="career_search" and not draft and p.get("mode")=="boards" and repeat_seconds>=86400)):
-            raise ValueError("Repeated career search requires approved live boards and at least 24 hours")
+        if repeat_seconds and not (tool=="reminder" or (tool=="career_search" and not draft and p.get("mode") in ("boards","jobspy") and repeat_seconds>=86400)):
+            raise ValueError("Repeated career search requires authorized live sources and at least 24 hours")
         state="awaiting_input" if draft or tool=="todo" else "queued"
         id=uuid.uuid4().hex; stamp=now()
         with self.connect() as c:
@@ -74,8 +74,8 @@ class Store:
         due=utc_time(due) or now();deadline=utc_time(deadline)
         if repeat_seconds not in (None,0) and (not isinstance(repeat_seconds,int) or isinstance(repeat_seconds,bool) or not 60<=repeat_seconds<=31536000): raise ValueError("Invalid recurrence")
         p,ds=validate(old["tool"],params,self.catalog())
-        if repeat_seconds and not (old["tool"]=="reminder" or (old["tool"]=="career_search" and p.get("mode")=="boards" and repeat_seconds>=86400)):
-            raise ValueError("Repeated career search requires approved live boards and at least 24 hours")
+        if repeat_seconds and not (old["tool"]=="reminder" or (old["tool"]=="career_search" and p.get("mode") in ("boards","jobspy") and repeat_seconds>=86400)):
+            raise ValueError("Repeated career search requires authorized live sources and at least 24 hours")
         state="awaiting_input" if old["tool"]=="todo" else "queued"
         with self.connect() as c:
             n=c.execute("UPDATE tasks SET params=?,datasets=?,status=?,priority=?,deadline=?,due=?,repeat_seconds=?,updated=? WHERE id=? AND status='awaiting_input'",(json.dumps(p),json.dumps(ds),state,priority,deadline,due,repeat_seconds or None,now(),id)).rowcount
