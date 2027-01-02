@@ -28,6 +28,10 @@ flowchart TD
 
 The coordinator starts one worker at a time per workspace, checks due tasks and deadlines, and prioritizes high/normal/low. A chat command creates an **awaiting input** draft, not an executable command. The deterministic router works without AI; optional local Ollama can classify a command into a known draft type only. It cannot select coordinates, read files, or execute shell commands. The registry accepts only validated typed parameters and fixed tool IDs. n8n can drive the queue using the included workflow; an embedded scheduler is the default offline fallback. Task states, progress logs, recurring reminders, manual to-dos, and notices persist locally. Interrupted running jobs are marked failed, not silently replayed. Retry requires explicit reconfirmation for technical, career and preparation jobs. The Career Agent keeps its profile, source evidence, application stages and reminders in the same private workspace. See [Career Agent](CAREER.md) for its data contract and live and synthetic phone-ready desks, recurring public-board search and manual Facebook notice intake. See [Application Preparation](APPLICATION.md) for independent, verified CV/letter packages and a versioned approval gate; no application is sent.
 
+## Optional operations panel
+
+[OliveTin pilot](OLIVETIN.md): an isolated Windows-only local health panel, with optional authenticated wake of the existing personal queue. The original Agent Desk remains the primary interface. Not part of the default installer.
+
 ## Windows setup — not yet deployed on the Lenovo
 
 1. Download the [feature branch ZIP](https://github.com/geeameal/n8n-automation-portfolio/archive/refs/heads/feature/personal-ai-agents.zip), right-click **Extract All**.
